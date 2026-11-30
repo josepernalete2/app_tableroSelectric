@@ -20,6 +20,7 @@ import TransferComponent from './TransferComponent';
 import MetrologiaElectricaSection from './MetrologiaElectricaSection';
 import DualPhotoUploader from './DualPhotoUploader';
 import TensionNominalInput from './TensionNominalInput';
+import CustomCombobox from './CustomCombobox';
 import { 
   TENSIONES_COVENIN_159_BT, 
   TENSIONES_COVENIN_159_MT, 
@@ -968,15 +969,17 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <td className="p-2.5 bg-slate-900/40 font-bold text-slate-300 border-r border-slate-800 print:bg-gray-50 print:text-black print:border-gray-300">FASES</td>
                 <td className="p-2.5 border-r border-slate-800 text-center font-bold text-slate-100 print:text-black print:border-gray-300">
                   {isEditing ? (
-                    <select
-                      value={dt.fases || '3'}
-                      onChange={(e) => handleDtChange('fases', e.target.value)}
-                      className="w-full text-center bg-slate-900 border border-slate-700 rounded text-slate-100"
-                    >
-                      <option value="1">1 (Monofásico)</option>
-                      <option value="2">2 (Bifásico)</option>
-                      <option value="3">3 (Trifásico)</option>
-                    </select>
+                    <CustomCombobox
+                      value={dt.fases ?? '3'}
+                      onChange={(val) => handleDtChange('fases', val)}
+                      allowCustom={false}
+                      options={[
+                        { value: '1', label: '1 (Monofásico)' },
+                        { value: '2', label: '2 (Bifásico)' },
+                        { value: '3', label: '3 (Trifásico)' }
+                      ]}
+                      inputClassName="min-h-[34px] text-center"
+                    />
                   ) : (
                     dt.fases || '—'
                   )}
@@ -1015,18 +1018,17 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <td className="p-2.5 bg-slate-900/40 font-bold text-slate-300 border-r border-slate-800 print:bg-gray-50 print:text-black print:border-gray-300">FRECUENCIA NOMINAL</td>
                 <td className="p-2.5 border-r border-slate-800 text-center font-bold text-slate-100 print:text-black print:border-gray-300">
                   {isEditing ? (
-                    <select
-                      value={dt.frecuencia || dt.hz || '60 Hz'}
-                      onChange={(e) => {
-                        const val = e.target.value;
+                    <CustomCombobox
+                      value={dt.frecuencia ?? dt.hz ?? '60 Hz'}
+                      onChange={(val) => {
                         handleDtChange('frecuencia', val);
                         handleDtChange('hz', val);
                       }}
-                      className="w-full text-center bg-slate-900 border border-slate-700 rounded text-slate-100 font-mono text-xs px-2 py-1"
-                    >
-                      <option value="60 Hz">60 Hz</option>
-                      <option value="50 Hz">50 Hz</option>
-                    </select>
+                      category="generador_frecuencia"
+                      defaultOptions={['60 Hz', '50 Hz', '400 Hz']}
+                      placeholder="Ej. 60 Hz"
+                      inputClassName="min-h-[34px] text-center"
+                    />
                   ) : (
                     dt.frecuencia || dt.hz || '60 Hz'
                   )}
@@ -1082,17 +1084,20 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <td className="p-2.5 bg-slate-900/40 font-bold text-slate-300 border-r border-slate-800 print:bg-gray-50 print:text-black print:border-gray-300">TIPO DE COMBUSTIBLE</td>
                 <td className="p-2.5 border-r border-slate-800 text-center font-bold text-slate-100 print:text-black print:border-gray-300">
                   {isEditing ? (
-                    <select
-                      value={dt.combustible || 'DIÉSEL'}
-                      onChange={(e) => handleDtChange('combustible', e.target.value)}
-                      className="w-full text-center bg-slate-900 border border-slate-700 rounded text-slate-100"
-                    >
-                      <option value="DIÉSEL">DIÉSEL / GASOIL</option>
-                      <option value="GAS_NATURAL">GAS NATURAL</option>
-                      <option value="GLP">GAS LICUADO (GLP)</option>
-                      <option value="GASOLINA">GASOLINA</option>
-                      <option value="DUAL_FUEL">DUAL FUEL (GAS / DIÉSEL)</option>
-                    </select>
+                    <CustomCombobox
+                      value={dt.combustible ?? 'DIÉSEL'}
+                      onChange={(val) => handleDtChange('combustible', val)}
+                      category="generador_combustible"
+                      defaultOptions={[
+                        'DIÉSEL / GASOIL',
+                        'GAS NATURAL',
+                        'GAS LICUADO (GLP)',
+                        'GASOLINA',
+                        'DUAL FUEL (GAS / DIÉSEL)'
+                      ]}
+                      placeholder="Tipo de combustible..."
+                      inputClassName="min-h-[34px] text-center"
+                    />
                   ) : (
                     dt.combustible || '—'
                   )}
@@ -1170,14 +1175,18 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                       placeholder="Ej. 1000"
                       className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-100 text-xs focus:border-amber-500 placeholder-slate-600"
                     />
-                    <select
-                      value={dt.tanqueUnidad || 'Litros'}
-                      onChange={(e) => handleDtChange('tanqueUnidad', e.target.value)}
-                      className="bg-slate-900 border border-slate-700 rounded text-slate-100 text-xs px-1 font-bold"
-                    >
-                      <option value="Litros">Litros (L)</option>
-                      <option value="Galones">Galones (gal)</option>
-                    </select>
+                    <div className="w-36 shrink-0">
+                      <CustomCombobox
+                        value={dt.tanqueUnidad ?? 'Litros'}
+                        onChange={(val) => handleDtChange('tanqueUnidad', val)}
+                        allowCustom={false}
+                        options={[
+                          { value: 'Litros', label: 'Litros (L)' },
+                          { value: 'Galones', label: 'Galones (gal)' }
+                        ]}
+                        inputClassName="min-h-[34px] text-xs font-bold"
+                      />
+                    </div>
                   </div>
                 ) : (
                   <span className="text-slate-100 font-bold bg-slate-900/60 px-2.5 py-1 rounded block">
@@ -1257,18 +1266,18 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
 
             {/* Checklist de Seguridad de Combustible */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-2 border-t border-slate-900 text-[11px]">
-              <div className="flex items-center justify-between p-2 bg-slate-900/50 rounded-lg border border-slate-850">
-                <span className="text-slate-400">Dique Contención (110%):</span>
+              <div className="flex items-center justify-between gap-2 p-2 bg-slate-900/50 rounded-lg border border-slate-850">
+                <span className="text-slate-400 shrink-0">Dique Contención (110%):</span>
                 {isEditing ? (
-                  <select
-                    value={dt.diqueContencion || 'Conforme'}
-                    onChange={(e) => handleDtChange('diqueContencion', e.target.value)}
-                    className="bg-slate-950 border border-slate-700 rounded px-1 text-slate-200"
-                  >
-                    <option value="Conforme">Conforme</option>
-                    <option value="Sin Dique">Sin Dique</option>
-                    <option value="Fisurado / Sucio">Fisurado / Sucio</option>
-                  </select>
+                  <div className="w-40">
+                    <CustomCombobox
+                      value={dt.diqueContencion ?? 'Conforme'}
+                      onChange={(val) => handleDtChange('diqueContencion', val)}
+                      category="generador_dique"
+                      defaultOptions={['Conforme', 'Sin Dique', 'Fisurado / Sucio']}
+                      inputClassName="min-h-[32px] text-[11px]"
+                    />
+                  </div>
                 ) : (
                   <span className={`font-bold ${dt.diqueContencion === 'Sin Dique' ? 'text-red-400' : 'text-emerald-400'}`}>
                     {dt.diqueContencion || '—'}
@@ -1276,53 +1285,52 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 )}
               </div>
 
-              <div className="flex items-center justify-between p-2 bg-slate-900/50 rounded-lg border border-slate-850">
-                <span className="text-slate-400">Filtro Racor / Trampa:</span>
+              <div className="flex items-center justify-between gap-2 p-2 bg-slate-900/50 rounded-lg border border-slate-850">
+                <span className="text-slate-400 shrink-0">Filtro Racor / Trampa:</span>
                 {isEditing ? (
-                  <select
-                    value={dt.filtroRacor || 'Operativo'}
-                    onChange={(e) => handleDtChange('filtroRacor', e.target.value)}
-                    className="bg-slate-950 border border-slate-700 rounded px-1 text-slate-200"
-                  >
-                    <option value="Operativo">Operativo</option>
-                    <option value="Agua / Sucio">Agua / Sucio</option>
-                    <option value="Requiere Reemplazo">Requiere Reemplazo</option>
-                  </select>
+                  <div className="w-40">
+                    <CustomCombobox
+                      value={dt.filtroRacor ?? 'Operativo'}
+                      onChange={(val) => handleDtChange('filtroRacor', val)}
+                      category="generador_racor"
+                      defaultOptions={['Operativo', 'Agua / Sucio', 'Requiere Reemplazo']}
+                      inputClassName="min-h-[32px] text-[11px]"
+                    />
+                  </div>
                 ) : (
                   <span className="font-bold text-slate-200">{dt.filtroRacor || '—'}</span>
                 )}
               </div>
 
-              <div className="flex items-center justify-between p-2 bg-slate-900/50 rounded-lg border border-slate-850">
-                <span className="text-slate-400">Bomba de Trasiego:</span>
+              <div className="flex items-center justify-between gap-2 p-2 bg-slate-900/50 rounded-lg border border-slate-850">
+                <span className="text-slate-400 shrink-0">Bomba de Trasiego:</span>
                 {isEditing ? (
-                  <select
-                    value={dt.bombaTrasiego || 'Manual y Eléctrica'}
-                    onChange={(e) => handleDtChange('bombaTrasiego', e.target.value)}
-                    className="bg-slate-950 border border-slate-700 rounded px-1 text-slate-200"
-                  >
-                    <option value="Manual y Eléctrica">Manual y Eléctrica</option>
-                    <option value="Solo Manual">Solo Manual</option>
-                    <option value="Solo Eléctrica">Solo Eléctrica</option>
-                    <option value="Inoperativa">Inoperativa</option>
-                  </select>
+                  <div className="w-40">
+                    <CustomCombobox
+                      value={dt.bombaTrasiego ?? 'Manual y Eléctrica'}
+                      onChange={(val) => handleDtChange('bombaTrasiego', val)}
+                      category="generador_bomba"
+                      defaultOptions={['Manual y Eléctrica', 'Solo Manual', 'Solo Eléctrica', 'Inoperativa']}
+                      inputClassName="min-h-[32px] text-[11px]"
+                    />
+                  </div>
                 ) : (
                   <span className="font-bold text-slate-200">{dt.bombaTrasiego || '—'}</span>
                 )}
               </div>
 
-              <div className="flex items-center justify-between p-2 bg-slate-900/50 rounded-lg border border-slate-850">
-                <span className="text-slate-400">Válvula Corte Rápido:</span>
+              <div className="flex items-center justify-between gap-2 p-2 bg-slate-900/50 rounded-lg border border-slate-850">
+                <span className="text-slate-400 shrink-0">Válvula Corte Rápido:</span>
                 {isEditing ? (
-                  <select
-                    value={dt.valvulaCorte || 'Operativa'}
-                    onChange={(e) => handleDtChange('valvulaCorte', e.target.value)}
-                    className="bg-slate-950 border border-slate-700 rounded px-1 text-slate-200"
-                  >
-                    <option value="Operativa">Operativa</option>
-                    <option value="Trabada">Trabada</option>
-                    <option value="No Posee">No Posee</option>
-                  </select>
+                  <div className="w-40">
+                    <CustomCombobox
+                      value={dt.valvulaCorte ?? 'Operativa'}
+                      onChange={(val) => handleDtChange('valvulaCorte', val)}
+                      category="generador_valvula"
+                      defaultOptions={['Operativa', 'Trabada', 'No Posee']}
+                      inputClassName="min-h-[32px] text-[11px]"
+                    />
+                  </div>
                 ) : (
                   <span className="font-bold text-slate-200">{dt.valvulaCorte || '—'}</span>
                 )}
@@ -1512,11 +1520,12 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <td className="w-1/3 bg-slate-900/90 font-bold p-3 text-slate-300 uppercase border-r border-slate-800 print:bg-gray-100 print:text-black print:border-gray-300">MARCA</td>
                 <td className="p-3 text-slate-100 font-semibold print:text-black">
                   {isEditing ? (
-                    <input
-                      type="text"
+                    <CustomCombobox
                       value={dt.marca || ''}
-                      onChange={(e) => handleDtChange('marca', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-100 focus:outline-none focus:border-violet-500"
+                      onChange={(val) => handleDtChange('marca', val)}
+                      category="trafo_marcas"
+                      defaultOptions={['ABB', 'SIEMENS', 'SCHNEIDER ELECTRIC', 'GE', 'EATON', 'WEG', 'CAIVET', 'IMEM', 'DELCAR', 'ROMAGNOLI']}
+                      placeholder="Ej. ABB, SIEMENS..."
                     />
                   ) : (
                     dt.marca || '—'
@@ -1529,29 +1538,35 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 </td>
                 <td className="p-3 text-slate-100 font-semibold print:text-black">
                   {isEditing ? (
-                    <select
-                      value={dt.tipoConexion || normalizarTipoConexion(dt.conexion, '', dt.fases)}
-                      onChange={(e) => {
-                        const nuevaConexion = e.target.value;
+                    <CustomCombobox
+                      value={
+                        TIPOS_CONEXION_TRAFO.find(
+                          (t) => t.id === (dt.tipoConexion || normalizarTipoConexion(dt.conexion, '', dt.fases))
+                        )?.label ||
+                        dt.tipoConexion ||
+                        dt.conexion ||
+                        ''
+                      }
+                      onChange={(val) => {
+                        const matchedMeta = TIPOS_CONEXION_TRAFO.find(
+                          (t) => t.label.toLowerCase() === String(val || '').toLowerCase() || t.id === val
+                        );
+                        const nuevaConexion = matchedMeta ? matchedMeta.id : val;
                         handleDtChange('tipoConexion', nuevaConexion);
                         handleDtChange('conexion', nuevaConexion);
-                        const selMeta = TIPOS_CONEXION_TRAFO.find(t => t.id === nuevaConexion);
-                        if (selMeta) {
-                          handleDtChange('fases', String(selMeta.fases));
+                        if (matchedMeta) {
+                          handleDtChange('fases', String(matchedMeta.fases));
                           if (!dt.tensionSecundaria && !dt.voltajeSecundario) {
-                            handleDtChange('tensionSecundaria', selMeta.tensionSecundariaSugerida);
-                            handleDtChange('voltajeSecundario', selMeta.tensionSecundariaSugerida);
+                            handleDtChange('tensionSecundaria', matchedMeta.tensionSecundariaSugerida);
+                            handleDtChange('voltajeSecundario', matchedMeta.tensionSecundariaSugerida);
                           }
                         }
                       }}
-                      className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-violet-300 font-bold focus:outline-none focus:border-violet-500 text-xs"
-                    >
-                      {TIPOS_CONEXION_TRAFO.map((tipo) => (
-                        <option key={tipo.id} value={tipo.id}>
-                          {tipo.label}
-                        </option>
-                      ))}
-                    </select>
+                      category="trafo_conexion"
+                      defaultOptions={TIPOS_CONEXION_TRAFO.map((t) => t.label)}
+                      placeholder="Ej. Delta-Estrella (Dyn11)..."
+                      inputClassName="text-violet-300 font-bold"
+                    />
                   ) : (
                     <span className="font-bold text-violet-400 print:text-black">
                       {(calculosTrafo?.metaConexion?.label || dt.tipoConexion || dt.conexion || 'Trifásico Estrella (3F - 4H)').replace(/,\s*ej\.[^)]+/gi, '')}
@@ -1597,17 +1612,17 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <td className="p-2.5 bg-slate-900/40 font-bold text-slate-300 border-r border-slate-800 print:bg-gray-50 print:text-black print:border-gray-300">POTENCIA</td>
                 <td className="p-2.5 text-center font-extrabold text-violet-400 print:text-black">
                   {isEditing ? (
-                    <input
-                      type="text"
-                      maxLength={4}
+                    <CustomCombobox
                       value={dt.potenciaKva || dt.kva || ''}
-                      onChange={(e) => {
-                        const val = e.target.value.replace(/\D/g, '').slice(0, 4);
+                      onChange={(val) => {
                         handleDtChange('potenciaKva', val);
                         handleDtChange('kva', val);
                       }}
-                      placeholder="Ej. 500"
-                      className="w-full text-center bg-slate-900 border border-slate-700 rounded text-violet-400 focus:outline-none focus:border-violet-500 font-bold"
+                      category="trafo_potencias_kva"
+                      defaultOptions={['15', '25', '30', '37.5', '45', '50', '75', '100', '112.5', '150', '167', '225', '300', '500', '750', '1000', '1500', '2000', '2500']}
+                      placeholder="Ej. 500 kVA"
+                      inputMode="decimal"
+                      inputClassName="text-violet-300 font-bold"
                     />
                   ) : (
                     dt.potenciaKva || dt.kva || '—'
@@ -1667,16 +1682,16 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <td className="p-2.5 bg-slate-900/40 font-bold text-slate-300 border-r border-slate-800 print:bg-gray-50 print:text-black print:border-gray-300">TENSIÓN PRIMARIA</td>
                 <td className="p-2.5 text-center font-bold text-slate-100 print:text-black">
                   {isEditing ? (
-                    <input
-                      type="text"
+                    <CustomCombobox
                       value={dt.tensionPrimaria || dt.voltajePrimario || ''}
-                      onChange={(e) => {
-                        const val = e.target.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+                      onChange={(val) => {
                         handleDtChange('tensionPrimaria', val);
                         handleDtChange('voltajePrimario', val);
                       }}
-                      placeholder="Ej. 13.8"
-                      className="w-full text-center bg-slate-900 border border-slate-700 rounded text-slate-100 focus:outline-none focus:border-violet-500 font-bold"
+                      category="trafo_tension_primaria"
+                      defaultOptions={['13.8', '13.2', '12.47', '24.9', '34.5', '4.16', '0.48', '0.208']}
+                      placeholder="Ej. 13.8 kV"
+                      inputClassName="font-bold"
                     />
                   ) : (
                     dt.tensionPrimaria || dt.voltajePrimario || '—'
@@ -1710,16 +1725,16 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <td className="p-2.5 bg-slate-900/40 font-bold text-slate-300 border-r border-slate-800 print:bg-gray-50 print:text-black print:border-gray-300">TENSIÓN SECUNDARIA</td>
                 <td className="p-2.5 text-center font-bold text-slate-100 print:text-black">
                   {isEditing ? (
-                    <input
-                      type="text"
+                    <CustomCombobox
                       value={dt.tensionSecundaria || dt.voltajeSecundario || ''}
-                      onChange={(e) => {
-                        const val = e.target.value.replace(/[^0-9/]/g, '');
+                      onChange={(val) => {
                         handleDtChange('tensionSecundaria', val);
                         handleDtChange('voltajeSecundario', val);
                       }}
+                      category="trafo_tension_secundaria"
+                      defaultOptions={['208/120', '480/277', '440/254', '220/127', '240/120', '480', '208']}
                       placeholder="Ej. 208/120"
-                      className="w-full text-center bg-slate-900 border border-slate-700 rounded text-slate-100 focus:outline-none focus:border-violet-500 font-bold"
+                      inputClassName="font-bold"
                     />
                   ) : (
                     dt.tensionSecundaria || dt.voltajeSecundario || '—'
@@ -2276,14 +2291,13 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <div>
                   <span className="text-slate-500 block font-semibold mb-1 print:text-slate-600">Frecuencia:</span>
                   {isEditing ? (
-                    <select
-                      value={dt.frecuencia || '60 Hz'}
-                      onChange={(e) => handleDtChange('frecuencia', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 focus:border-amber-500 h-9"
-                    >
-                      <option value="50 Hz">50 Hz</option>
-                      <option value="60 Hz">60 Hz</option>
-                    </select>
+                    <CustomCombobox
+                      value={dt.frecuencia ?? '60 Hz'}
+                      onChange={(val) => handleDtChange('frecuencia', val)}
+                      category="banco_frecuencia"
+                      defaultOptions={['60 Hz', '50 Hz']}
+                      placeholder="Ej. 60 Hz"
+                    />
                   ) : (
                     <span className="text-slate-200 px-2.5 py-1.5 bg-slate-900/50 rounded-lg block print:text-black print:bg-white">{dt.frecuencia || '—'}</span>
                   )}
@@ -2320,15 +2334,13 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <div>
                   <span className="text-slate-500 block font-semibold mb-1 print:text-slate-600">Nro. Fases:</span>
                   {isEditing ? (
-                    <select
-                      value={dt.numFases || 'Trifásico'}
-                      onChange={(e) => handleDtChange('numFases', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 focus:border-amber-500 h-9"
-                    >
-                      <option value="Monofásico">Monofásico</option>
-                      <option value="Bifásico">Bifásico</option>
-                      <option value="Trifásico">Trifásico</option>
-                    </select>
+                    <CustomCombobox
+                      value={dt.numFases ?? 'Trifásico'}
+                      onChange={(val) => handleDtChange('numFases', val)}
+                      category="banco_fases"
+                      defaultOptions={['Trifásico', 'Bifásico', 'Monofásico']}
+                      placeholder="Ej. Trifásico"
+                    />
                   ) : (
                     <span className="text-slate-200 px-2.5 py-1.5 bg-slate-900/50 rounded-lg block print:text-black print:bg-white">{dt.numFases || '—'}</span>
                   )}
@@ -2337,14 +2349,13 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <div>
                   <span className="text-slate-500 block font-semibold mb-1 print:text-slate-600">Conexión:</span>
                   {isEditing ? (
-                    <select
-                      value={dt.conexion || 'Estrella'}
-                      onChange={(e) => handleDtChange('conexion', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 focus:border-amber-500 h-9"
-                    >
-                      <option value="Delta">Delta</option>
-                      <option value="Estrella">Estrella</option>
-                    </select>
+                    <CustomCombobox
+                      value={dt.conexion ?? 'Estrella'}
+                      onChange={(val) => handleDtChange('conexion', val)}
+                      category="banco_conexion"
+                      defaultOptions={['Estrella', 'Delta', 'Estrella Aterrizada']}
+                      placeholder="Ej. Estrella"
+                    />
                   ) : (
                     <span className="text-slate-200 px-2.5 py-1.5 bg-slate-900/50 rounded-lg block print:text-black print:bg-white">{dt.conexion || '—'}</span>
                   )}
@@ -2375,15 +2386,13 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <div>
                   <span className="text-slate-500 block font-semibold mb-1 print:text-slate-600">Tipo de Compensación:</span>
                   {isEditing ? (
-                    <select
-                      value={dt.tipoCompensacion || 'Automática (Pasos)'}
-                      onChange={(e) => handleDtChange('tipoCompensacion', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 focus:border-amber-500 h-9"
-                    >
-                      <option value="Fija">Fija</option>
-                      <option value="Automática (Pasos)">Automática (Pasos)</option>
-                      <option value="Dinámica (Tiristores/SVG)">Dinámica (Tiristores/SVG)</option>
-                    </select>
+                    <CustomCombobox
+                      value={dt.tipoCompensacion ?? 'Automática (Pasos)'}
+                      onChange={(val) => handleDtChange('tipoCompensacion', val)}
+                      category="banco_tipo_compensacion"
+                      defaultOptions={['Automática (Pasos)', 'Fija', 'Dinámica (Tiristores/SVG)']}
+                      placeholder="Ej. Automática (Pasos)"
+                    />
                   ) : (
                     <span className="text-slate-200 font-bold px-2.5 py-1.5 bg-slate-900/50 rounded-lg block print:text-black print:bg-white">{dt.tipoCompensacion || '—'}</span>
                   )}
@@ -2421,14 +2430,13 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <div>
                   <span className="text-slate-500 block font-semibold mb-1 print:text-slate-600">Tipo de Conmutación:</span>
                   {isEditing ? (
-                    <select
-                      value={dt.tipoConmutacion || 'Contactores dedicados'}
-                      onChange={(e) => handleDtChange('tipoConmutacion', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 focus:border-amber-500 h-9"
-                    >
-                      <option value="Contactores dedicados">Contactores dedicados</option>
-                      <option value="Interruptores estáticos">Interruptores estáticos</option>
-                    </select>
+                    <CustomCombobox
+                      value={dt.tipoConmutacion ?? 'Contactores dedicados'}
+                      onChange={(val) => handleDtChange('tipoConmutacion', val)}
+                      category="banco_conmutacion"
+                      defaultOptions={['Contactores dedicados', 'Interruptores estáticos']}
+                      inputClassName="min-h-[36px]"
+                    />
                   ) : (
                     <span className="text-slate-200 px-2.5 py-1.5 bg-slate-900/50 rounded-lg block print:text-black print:bg-white">{dt.tipoConmutacion || '—'}</span>
                   )}
@@ -2554,20 +2562,24 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                             </td>
                             <td className="p-2">
                               {isEditing ? (
-                                <select
-                                  value={p.estado || 'Operativo'}
-                                  onChange={(e) => {
-                                    const updated = [...dt.pasosAuditoria];
-                                    updated[idx] = { ...updated[idx], estado: e.target.value };
-                                    handleDtChange('pasosAuditoria', updated);
-                                  }}
-                                  className="bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-slate-200 focus:border-amber-500"
-                                >
-                                  <option value="Operativo">Operativo</option>
-                                  <option value="Capacitor Débil / Desbalanceado">Capacitor Débil</option>
-                                  <option value="Desconectado">Desconectado</option>
-                                  <option value="Dañado / Fuga Dieléctrica">Dañado</option>
-                                </select>
+                                <div className="min-w-[150px]">
+                                  <CustomCombobox
+                                    value={p.estado ?? 'Operativo'}
+                                    onChange={(val) => {
+                                      const updated = [...dt.pasosAuditoria];
+                                      updated[idx] = { ...updated[idx], estado: val };
+                                      handleDtChange('pasosAuditoria', updated);
+                                    }}
+                                    allowCustom={false}
+                                    options={[
+                                      { value: 'Operativo', label: 'Operativo' },
+                                      { value: 'Capacitor Débil / Desbalanceado', label: 'Capacitor Débil' },
+                                      { value: 'Desconectado', label: 'Desconectado' },
+                                      { value: 'Dañado / Fuga Dieléctrica', label: 'Dañado' }
+                                    ]}
+                                    inputClassName="min-h-[32px] text-xs"
+                                  />
+                                </div>
                               ) : (
                                 <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                                   p.estado === 'Operativo' ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' :
@@ -2671,14 +2683,16 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <div>
                   <span className="text-slate-500 block font-semibold mb-1 print:text-slate-600">Resistencia de Descarga:</span>
                   {isEditing ? (
-                    <select
-                      value={dt.resistenciaDescarga || 'Sí'}
-                      onChange={(e) => handleDtChange('resistenciaDescarga', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 focus:border-amber-500 h-9"
-                    >
-                      <option value="Sí">Sí (&lt;50V en &lt;60s)</option>
-                      <option value="No">No</option>
-                    </select>
+                    <CustomCombobox
+                      value={dt.resistenciaDescarga ?? 'Sí'}
+                      onChange={(val) => handleDtChange('resistenciaDescarga', val)}
+                      allowCustom={false}
+                      options={[
+                        { value: 'Sí', label: 'Sí (<50V en <60s)' },
+                        { value: 'No', label: 'No' }
+                      ]}
+                      inputClassName="min-h-[36px]"
+                    />
                   ) : (
                     <span className="text-slate-200 px-2.5 py-1.5 bg-slate-900/50 rounded-lg block print:text-black print:bg-white">{dt.resistenciaDescarga || '—'}</span>
                   )}
@@ -2709,15 +2723,13 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <div>
                   <span className="text-slate-500 block font-semibold mb-1 print:text-slate-600">Factor de Desintonización (p%):</span>
                   {isEditing ? (
-                    <select
+                    <CustomCombobox
                       value={dt.factorDesintonizacion || 'N/A'}
-                      onChange={(e) => handleDtChange('factorDesintonizacion', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 focus:border-amber-500 h-9"
-                    >
-                      <option value="7% (189 Hz)">7% (189 Hz)</option>
-                      <option value="14% (134 Hz)">14% (134 Hz)</option>
-                      <option value="N/A">N/A</option>
-                    </select>
+                      onChange={(val) => handleDtChange('factorDesintonizacion', val)}
+                      category="banco_desintonizacion"
+                      defaultOptions={['7% (189 Hz)', '14% (134 Hz)', '5.67% (210 Hz)', 'N/A']}
+                      placeholder="Ej. 7% (189 Hz)"
+                    />
                   ) : (
                     <span className="text-slate-200 px-2.5 py-1.5 bg-slate-900/50 rounded-lg block print:text-black print:bg-white">{dt.factorDesintonizacion || '—'}</span>
                   )}
@@ -2726,14 +2738,13 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <div>
                   <span className="text-slate-500 block font-semibold mb-1 print:text-slate-600">Tipo de Núcleo:</span>
                   {isEditing ? (
-                    <select
+                    <CustomCombobox
                       value={dt.tipoNucleo || 'Núcleo de Hierro con Entrehierro'}
-                      onChange={(e) => handleDtChange('tipoNucleo', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 focus:border-amber-500 h-9"
-                    >
-                      <option value="Núcleo de Hierro con Entrehierro">Núcleo de Hierro con Entrehierro</option>
-                      <option value="Aire">Aire</option>
-                    </select>
+                      onChange={(val) => handleDtChange('tipoNucleo', val)}
+                      category="banco_tipo_nucleo"
+                      defaultOptions={['Núcleo de Hierro con Entrehierro', 'Aire']}
+                      placeholder="Ej. Núcleo de Hierro..."
+                    />
                   ) : (
                     <span className="text-slate-200 px-2.5 py-1.5 bg-slate-900/50 rounded-lg block print:text-black print:bg-white">{dt.tipoNucleo || '—'}</span>
                   )}
@@ -2807,15 +2818,13 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <div>
                   <span className="text-slate-500 block font-semibold mb-1 print:text-slate-600">Puerto de Comunicación:</span>
                   {isEditing ? (
-                    <select
+                    <CustomCombobox
                       value={dt.puertoComunicacion || 'RS-485 (Modbus RTU)'}
-                      onChange={(e) => handleDtChange('puertoComunicacion', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 focus:border-amber-500 h-9"
-                    >
-                      <option value="RS-485 (Modbus RTU)">RS-485 (Modbus RTU)</option>
-                      <option value="Ethernet (Modbus TCP)">Ethernet (Modbus TCP)</option>
-                      <option value="Ninguno">Ninguno</option>
-                    </select>
+                      onChange={(val) => handleDtChange('puertoComunicacion', val)}
+                      category="banco_puerto_comunicacion"
+                      defaultOptions={['RS-485 (Modbus RTU)', 'Ethernet (Modbus TCP)', 'Ninguno']}
+                      placeholder="Ej. RS-485 (Modbus RTU)"
+                    />
                   ) : (
                     <span className="text-slate-200 px-2.5 py-1.5 bg-slate-900/50 rounded-lg block print:text-black print:bg-white">{dt.puertoComunicacion || '—'}</span>
                   )}
@@ -2838,14 +2847,13 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <div>
                   <span className="text-slate-500 block font-semibold mb-1 print:text-slate-600">Protección de Pasos:</span>
                   {isEditing ? (
-                    <select
+                    <CustomCombobox
                       value={dt.proteccionPasos || 'Fusibles'}
-                      onChange={(e) => handleDtChange('proteccionPasos', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 focus:border-amber-500 h-9"
-                    >
-                      <option value="Fusibles">Fusibles</option>
-                      <option value="Breakers">Breakers</option>
-                    </select>
+                      onChange={(val) => handleDtChange('proteccionPasos', val)}
+                      category="banco_proteccion_pasos"
+                      defaultOptions={['Fusibles', 'Breakers', 'Fusibles NH + Contactor']}
+                      placeholder="Ej. Fusibles"
+                    />
                   ) : (
                     <span className="text-slate-200 px-2.5 py-1.5 bg-slate-900/50 rounded-lg block print:text-black print:bg-white">{dt.proteccionPasos || '—'}</span>
                   )}
@@ -2862,15 +2870,13 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <div>
                   <span className="text-slate-500 block font-semibold mb-1 print:text-slate-600">Grado de Protección Envolvente:</span>
                   {isEditing ? (
-                    <select
+                    <CustomCombobox
                       value={dt.gradoProteccionEnvolvente || 'IP54'}
-                      onChange={(e) => handleDtChange('gradoProteccionEnvolvente', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 focus:border-amber-500 h-9"
-                    >
-                      <option value="IP41">IP41</option>
-                      <option value="IP54">IP54</option>
-                      <option value="NEMA 3R">NEMA 3R</option>
-                    </select>
+                      onChange={(val) => handleDtChange('gradoProteccionEnvolvente', val)}
+                      category="banco_envolvente"
+                      defaultOptions={['IP41', 'IP54', 'IP55', 'NEMA 1', 'NEMA 3R', 'NEMA 12']}
+                      placeholder="Ej. IP54"
+                    />
                   ) : (
                     <span className="text-slate-200 px-2.5 py-1.5 bg-slate-900/50 rounded-lg block print:text-black print:bg-white">{dt.gradoProteccionEnvolvente || '—'}</span>
                   )}
@@ -2915,15 +2921,13 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 <div>
                   <span className="text-slate-500 block font-semibold mb-1 print:text-slate-600">Sistema de Enfriamiento:</span>
                   {isEditing ? (
-                    <select
+                    <CustomCombobox
                       value={dt.sistemaEnfriamiento || 'Ventilación Forzada'}
-                      onChange={(e) => handleDtChange('sistemaEnfriamiento', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 focus:border-amber-500 h-9"
-                    >
-                      <option value="Ventilación Natural">Ventilación Natural</option>
-                      <option value="Ventilación Forzada">Ventilación Forzada</option>
-                      <option value="Extractores y Filtros">Extractores y Filtros</option>
-                    </select>
+                      onChange={(val) => handleDtChange('sistemaEnfriamiento', val)}
+                      category="banco_enfriamiento"
+                      defaultOptions={['Ventilación Natural', 'Ventilación Forzada', 'Extractores y Filtros']}
+                      placeholder="Ej. Ventilación Forzada"
+                    />
                   ) : (
                     <span className="text-slate-200 px-2.5 py-1.5 bg-slate-900/50 rounded-lg block print:text-black print:bg-white">{dt.sistemaEnfriamiento || '—'}</span>
                   )}
@@ -3083,15 +3087,17 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                 </td>
                 <td className="p-3 text-slate-100 font-semibold print:text-black">
                   {isEditing ? (
-                    <select
-                      value={dt.tipoMedicion || 'Medición Directa (Baja Tensión)'}
-                      onChange={(e) => handleDtChange('tipoMedicion', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-100"
-                    >
-                      <option value="Medición Directa (Baja Tensión)">Medición Directa (Baja Tensión)</option>
-                      <option value="Medición Indirecta BT">Medición Indirecta BT (con TCs)</option>
-                      <option value="Medición Indirecta AT/MT">Medición Indirecta AT/MT (con TCs y TPs)</option>
-                    </select>
+                    <CustomCombobox
+                      value={dt.tipoMedicion ?? 'Medición Directa (Baja Tensión)'}
+                      onChange={(val) => handleDtChange('tipoMedicion', val)}
+                      category="suministro_tipo_medicion"
+                      defaultOptions={[
+                        'Medición Directa (Baja Tensión)',
+                        'Medición Indirecta BT (con TCs)',
+                        'Medición Indirecta AT/MT (con TCs y TPs)'
+                      ]}
+                      inputClassName="min-h-[36px]"
+                    />
                   ) : (
                     <span className="font-bold text-sky-400 print:text-black">{dt.tipoMedicion || 'Medición Directa (Baja Tensión)'}</span>
                   )}

@@ -16,6 +16,7 @@ import ModalDiagramaUnifilar from '../components/ModalDiagramaUnifilar';
 import SelectorAlimentadorJerarquico from '../components/SelectorAlimentadorJerarquico';
 import AvanceProgressBar from '../components/AvanceProgressBar';
 import ElementoCardActions from '../components/ElementoCardActions';
+import CustomCombobox from '../components/CustomCombobox';
 import { 
   ArrowLeft, 
   Layers, 
@@ -936,8 +937,13 @@ export const ProyectoView = () => {
     try {
       const baseDefaults = tipoElemento === 'TABLERO'
         ? {
-            maxPoles: 24,
-            fases: 3,
+            maxPoles: '',
+            usoElectrico: '',
+            capacidadPolos: '',
+            montaje: '',
+            nivelHermeticidad: '',
+            tension: '',
+            tensionNominal: '',
             circuits: [],
             barrasPrincipales: { ia: '0', ib: '0', ic: '0' },
             breakerPrincipal: { marca: '', tipo: '', amp: '' },
@@ -1756,22 +1762,26 @@ export const ProyectoView = () => {
                     <ArrowUpDown className="w-3.5 h-3.5 text-amber-500" />
                     <span>Orden:</span>
                   </div>
-                  <select
-                    value={elementSortMode}
-                    onChange={(e) => {
-                      setElementSortMode(e.target.value);
-                      showToast?.('Orden actualizado', 'info');
-                    }}
-                    className="bg-slate-900 border border-slate-700 hover:border-amber-500/50 text-slate-200 text-xs font-semibold rounded-xl px-3 py-2 focus:outline-none focus:border-amber-500 cursor-pointer min-h-[36px]"
-                  >
-                    <option value="MANUAL">Orden manual / creación</option>
-                    <option value="TYPE_UNIVERSAL">Orden por Tipo (Universal)</option>
-                    <option value="id_asc">Por ID (A → Z / 1 → 9)</option>
-                    <option value="id_desc">Por ID (Z → A / 9 → 1)</option>
-                    <option value="ALPHA_ASC">Alfabético (A → Z)</option>
-                    <option value="ALPHA_DESC">Alfabético (Z → A)</option>
-                    <option value="PENDING_FIRST">Pendientes primero</option>
-                  </select>
+                  <div className="min-w-[230px]">
+                    <CustomCombobox
+                      value={elementSortMode}
+                      onChange={(val) => {
+                        setElementSortMode(val);
+                        showToast?.('Orden actualizado', 'info');
+                      }}
+                      allowCustom={false}
+                      options={[
+                        { value: 'MANUAL', label: 'Orden manual / creación' },
+                        { value: 'TYPE_UNIVERSAL', label: 'Orden por Tipo (Universal)' },
+                        { value: 'id_asc', label: 'Por ID (A → Z / 1 → 9)' },
+                        { value: 'id_desc', label: 'Por ID (Z → A / 9 → 1)' },
+                        { value: 'ALPHA_ASC', label: 'Alfabético (A → Z)' },
+                        { value: 'ALPHA_DESC', label: 'Alfabético (Z → A)' },
+                        { value: 'PENDING_FIRST', label: 'Pendientes primero' }
+                      ]}
+                      inputClassName="min-h-[36px] font-semibold font-sans"
+                    />
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
@@ -2049,22 +2059,26 @@ export const ProyectoView = () => {
                     <ArrowUpDown className="w-3.5 h-3.5 text-amber-500" />
                     <span>Orden:</span>
                   </div>
-                  <select
-                    value={elementSortMode}
-                    onChange={(e) => {
-                      setElementSortMode(e.target.value);
-                      showToast?.('Orden actualizado', 'info');
-                    }}
-                    className="bg-slate-900 border border-slate-700 hover:border-amber-500/50 text-slate-200 text-xs font-semibold rounded-xl px-3 py-2 focus:outline-none focus:border-amber-500 cursor-pointer min-h-[36px]"
-                  >
-                    <option value="MANUAL">Orden manual / creación</option>
-                    <option value="TYPE_UNIVERSAL">Orden por Tipo (Universal)</option>
-                    <option value="id_asc">Por ID (A → Z / 1 → 9)</option>
-                    <option value="id_desc">Por ID (Z → A / 9 → 1)</option>
-                    <option value="ALPHA_ASC">Alfabético (A → Z)</option>
-                    <option value="ALPHA_DESC">Alfabético (Z → A)</option>
-                    <option value="PENDING_FIRST">Pendientes primero</option>
-                  </select>
+                  <div className="min-w-[230px]">
+                    <CustomCombobox
+                      value={elementSortMode}
+                      onChange={(val) => {
+                        setElementSortMode(val);
+                        showToast?.('Orden actualizado', 'info');
+                      }}
+                      allowCustom={false}
+                      options={[
+                        { value: 'MANUAL', label: 'Orden manual / creación' },
+                        { value: 'TYPE_UNIVERSAL', label: 'Orden por Tipo (Universal)' },
+                        { value: 'id_asc', label: 'Por ID (A → Z / 1 → 9)' },
+                        { value: 'id_desc', label: 'Por ID (Z → A / 9 → 1)' },
+                        { value: 'ALPHA_ASC', label: 'Alfabético (A → Z)' },
+                        { value: 'ALPHA_DESC', label: 'Alfabético (Z → A)' },
+                        { value: 'PENDING_FIRST', label: 'Pendientes primero' }
+                      ]}
+                      inputClassName="min-h-[36px] font-semibold font-sans"
+                    />
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
@@ -2589,13 +2603,13 @@ export const ProyectoView = () => {
                       <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1">
                         Ubicación Física
                       </label>
-                      <input
-                        type="text"
-                        list="preset-ubicaciones-list"
+                      <CustomCombobox
                         value={ubicacion}
-                        onChange={(e) => setUbicacion(e.target.value.toUpperCase())}
+                        onChange={(val) => setUbicacion(String(val || '').toUpperCase())}
+                        category="ubicaciones_fisicas"
+                        defaultOptions={PRESET_UBICACIONES}
                         placeholder="Ej. SÓTANO - SALA TÉCNICA PRINCIPAL"
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-xl text-xs text-slate-100 h-9.5"
+                        inputClassName="min-h-[38px]"
                       />
                     </div>
 
@@ -2727,11 +2741,6 @@ export const ProyectoView = () => {
                 </div>
 
               </div>
-
-              {/* Datalist de Ubicaciones Estandarizadas */}
-              <datalist id="preset-ubicaciones-list">
-                {PRESET_UBICACIONES.map(u => <option key={u} value={u} />)}
-              </datalist>
             </form>
 
             {/* PIE DE ACCIONES FIJO (STICKY BOTTOM ACTION BAR) */}
@@ -2969,16 +2978,18 @@ export const ProyectoView = () => {
                       <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1">
                         Método Medición
                       </label>
-                      <select
+                      <CustomCombobox
                         value={patMetodo}
-                        onChange={(e) => setPatMetodo(e.target.value)}
-                        className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-slate-100 h-10"
-                      >
-                        <option value="Caída de Potencial (62%)">Caída de Potencial (62%)</option>
-                        <option value="Método de 3 Puntos">Método de 3 Puntos</option>
-                        <option value="Pinza de Tierra (Sin Picas)">Pinza de Tierra (Sin Picas)</option>
-                        <option value="Método Wenner (4 Picas)">Método Wenner (4 Picas)</option>
-                      </select>
+                        onChange={(val) => setPatMetodo(val)}
+                        category="pat_metodo"
+                        defaultOptions={[
+                          'Caída de Potencial (62%)',
+                          'Método de 3 Puntos',
+                          'Pinza de Tierra (Sin Picas)',
+                          'Método Wenner (4 Picas)'
+                        ]}
+                        inputClassName="min-h-[40px]"
+                      />
                     </div>
                   </div>
 
@@ -3000,30 +3011,34 @@ export const ProyectoView = () => {
                       <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1">
                         Tipo de Sistema PAT
                       </label>
-                      <select
+                      <CustomCombobox
                         value={patTipo}
-                        onChange={(e) => setPatTipo(e.target.value)}
-                        className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-slate-100 h-10"
-                      >
-                        <option value="Malla con Varillas">Malla con Varillas Copperweld</option>
-                        <option value="Pozo Individual">Pozo a Tierra Individual</option>
-                        <option value="Anillo Perimetral">Anillo Perimetral Edificio</option>
-                        <option value="Malla Profunda">Malla Profunda</option>
-                      </select>
+                        onChange={(val) => setPatTipo(val)}
+                        category="pat_tipo"
+                        defaultOptions={[
+                          'Malla con Varillas',
+                          'Pozo Individual',
+                          'Anillo Perimetral',
+                          'Malla Profunda'
+                        ]}
+                        inputClassName="min-h-[40px]"
+                      />
                     </div>
                     <div>
                       <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1">
                         Tipo de Unión
                       </label>
-                      <select
+                      <CustomCombobox
                         value={patUnion}
-                        onChange={(e) => setPatUnion(e.target.value)}
-                        className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-slate-100 h-10"
-                      >
-                        <option value="Soldadura Exotérmica (Cadweld)">Soldadura Exotérmica (Cadweld)</option>
-                        <option value="Conector Mecánico Bronce">Conector Mecánico Bronce</option>
-                        <option value="Terminal a Compresión">Terminal a Compresión</option>
-                      </select>
+                        onChange={(val) => setPatUnion(val)}
+                        category="pat_union"
+                        defaultOptions={[
+                          'Soldadura Exotérmica (Cadweld)',
+                          'Conector Mecánico Bronce',
+                          'Terminal a Compresión'
+                        ]}
+                        inputClassName="min-h-[40px]"
+                      />
                     </div>
                   </div>
 
@@ -3062,11 +3077,17 @@ export const ProyectoView = () => {
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1">Tipo de Combustible</label>
-                      <select value={tanqueTipoCombustible} onChange={(e) => setTanqueTipoCombustible(e.target.value)} className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-slate-100 h-10">
-                        <option value="DIESEL">Diésel / Gasoil</option>
-                        <option value="GASOLINA">Gasolina</option>
-                        <option value="GAS">Gas Licuado / GLP</option>
-                      </select>
+                      <CustomCombobox
+                        value={tanqueTipoCombustible}
+                        onChange={(val) => setTanqueTipoCombustible(val)}
+                        allowCustom={false}
+                        options={[
+                          { value: 'DIESEL', label: 'Diésel / Gasoil' },
+                          { value: 'GASOLINA', label: 'Gasolina' },
+                          { value: 'GAS', label: 'Gas Licuado / GLP' }
+                        ]}
+                        inputClassName="min-h-[40px]"
+                      />
                     </div>
                     <div>
                       <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1">Capacidad Total (L)</label>
@@ -3104,11 +3125,17 @@ export const ProyectoView = () => {
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1">Dique Contención 110%</label>
-                      <select value={tanqueDique110} onChange={(e) => setTanqueDique110(e.target.value)} className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-slate-100 h-10">
-                        <option value="CONFORME">Conforme (110% sin fugas)</option>
-                        <option value="NO_CONFORME">No Conforme / Sin Dique</option>
-                        <option value="CON_FILTRACION">Con Filtración / Fisuras</option>
-                      </select>
+                      <CustomCombobox
+                        value={tanqueDique110}
+                        onChange={(val) => setTanqueDique110(val)}
+                        allowCustom={false}
+                        options={[
+                          { value: 'CONFORME', label: 'Conforme (110% sin fugas)' },
+                          { value: 'NO_CONFORME', label: 'No Conforme / Sin Dique' },
+                          { value: 'CON_FILTRACION', label: 'Con Filtración / Fisuras' }
+                        ]}
+                        inputClassName="min-h-[40px]"
+                      />
                     </div>
                     <div>
                       <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1">Ubicación Tanque</label>
@@ -3218,15 +3245,13 @@ export const ProyectoView = () => {
                 <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1.5">
                   Nivel de Tensión de Contrato
                 </label>
-                <select
+                <CustomCombobox
                   value={puntoMedicionNivelTension}
-                  onChange={(e) => setPuntoMedicionNivelTension(e.target.value)}
-                  className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 focus:border-amber-500 focus:ring-amber-500 rounded-xl text-sm text-slate-100 focus:outline-none h-11 transition-all"
-                >
-                  <option value="Baja Tensión">Baja Tensión</option>
-                  <option value="Media Tensión">Media Tensión</option>
-                  <option value="Alta Tensión">Alta Tensión</option>
-                </select>
+                  onChange={(val) => setPuntoMedicionNivelTension(val)}
+                  category="punto_medicion_nivel_tension"
+                  defaultOptions={['Baja Tensión', 'Media Tensión', 'Alta Tensión']}
+                  inputClassName="min-h-[44px] text-sm font-sans"
+                />
               </div>
 
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-900">

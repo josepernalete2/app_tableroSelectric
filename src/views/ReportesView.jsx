@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useStore, { formatElementTitleWithId, getElementCode } from '../store/useStore';
 import { API_BASE_URL } from '../utils/api';
+import CustomCombobox from '../components/CustomCombobox';
 import { 
   FileText, 
   TrendingUp, 
@@ -193,42 +194,32 @@ export default function ReportesView() {
 
         {/* Selectores de Empresa y Proyecto */}
         <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-          <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 p-1.5 rounded-xl">
-            <Building className="w-4 h-4 text-amber-500 ml-2" />
-            <select
+          <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 p-1 rounded-xl min-w-[200px]">
+            <Building className="w-4 h-4 text-amber-500 ml-2 shrink-0" />
+            <CustomCombobox
               value={selectedCompanyId}
-              onChange={(e) => {
-                setSelectedCompanyId(e.target.value);
+              onChange={(val) => {
+                setSelectedCompanyId(val);
                 setSelectedProyectoId('');
               }}
-              className="bg-transparent text-xs text-slate-200 font-bold outline-none pr-3 cursor-pointer"
-            >
-              {availableCompanies.map(c => (
-                <option key={c.id} value={c.id} className="bg-slate-900 text-slate-200">
-                  {c.nombre}
-                </option>
-              ))}
-            </select>
+              allowCustom={false}
+              options={availableCompanies.map((c) => ({ value: c.id, label: c.nombre }))}
+              placeholder="Empresa..."
+              inputClassName="min-h-[32px] border-0 bg-transparent shadow-none font-bold font-sans"
+            />
           </div>
 
-          <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 p-1.5 rounded-xl">
-            <Layers className="w-4 h-4 text-amber-500 ml-2" />
-            <select
+          <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 p-1 rounded-xl min-w-[220px]">
+            <Layers className="w-4 h-4 text-amber-500 ml-2 shrink-0" />
+            <CustomCombobox
               value={selectedProyectoId}
-              onChange={(e) => setSelectedProyectoId(e.target.value)}
-              className="bg-transparent text-xs text-slate-200 font-bold outline-none pr-3 cursor-pointer"
+              onChange={(val) => setSelectedProyectoId(val)}
+              allowCustom={false}
               disabled={currentProjects.length === 0}
-            >
-              {currentProjects.length === 0 ? (
-                <option value="" className="bg-slate-900 text-slate-400">Sin proyectos registrados</option>
-              ) : (
-                currentProjects.map(p => (
-                  <option key={p.id} value={p.id} className="bg-slate-900 text-slate-200">
-                    {p.nombre}
-                  </option>
-                ))
-              )}
-            </select>
+              options={currentProjects.map((p) => ({ value: p.id, label: p.nombre }))}
+              placeholder={currentProjects.length === 0 ? 'Sin proyectos registrados' : 'Proyecto...'}
+              inputClassName="min-h-[32px] border-0 bg-transparent shadow-none font-bold font-sans"
+            />
           </div>
         </div>
       </div>

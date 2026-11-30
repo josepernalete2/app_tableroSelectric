@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Plus, Clock, Zap, MapPin, FileText, Loader2 } from 'lucide-react';
 import useStore, { getElementCode } from '../store/useStore';
+import CustomCombobox from './CustomCombobox';
 
 const TIPOS_ELEMENTO_RAPIDO = [
   { value: 'TABLERO', label: '⚡ Tablero / Panel Eléctrico' },
@@ -235,17 +236,13 @@ export default function ModalCrearElementoPendiente({
             <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
               Tipo de Elemento
             </label>
-            <select
+            <CustomCombobox
               value={tipoElemento}
-              onChange={(e) => setTipoElemento(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-700 hover:border-slate-600 focus:border-amber-500 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-100 focus:outline-none cursor-pointer min-h-[40px]"
-            >
-              {TIPOS_ELEMENTO_RAPIDO.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setTipoElemento(val)}
+              allowCustom={false}
+              options={TIPOS_ELEMENTO_RAPIDO}
+              inputClassName="font-semibold"
+            />
           </div>
 
           {/* 2. Nombre del elemento con botón X (Limpiar) */}

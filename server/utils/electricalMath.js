@@ -3,44 +3,49 @@
  * Diseñado conforme a normas eléctricas internacionales (NEMA MG-1, IEEE, NEC / COVENIN 200).
  */
 
+import { parseMagnitude } from './calculoTransformador.js';
+
 const SQRT3 = Math.sqrt(3);
 
 /**
  * Convierte de manera segura cualquier valor a número finito.
  */
 function safeNum(value, fallback = 0) {
+  if (typeof value === 'string') {
+    const parsed = parseMagnitude(value);
+    return parsed != null && Number.isFinite(parsed) ? parsed : fallback;
+  }
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
 }
 
 /**
- * Parsea cadenas de texto con amperaje (e.g., '20A', '100 AMP', 50) a número flotante.
+ * Parsea cadenas de texto con amperaje (e.g., '20A', '100 AMP', '1.2 kA', 50) a número flotante.
  */
 export function parseAmpere(value) {
   if (value == null || value === '') return 0;
-  const str = String(value).trim().toUpperCase();
-  const cleaned = str.replace(/A$/, '').replace(/AMP/, '').trim();
-  return safeNum(parseFloat(cleaned), 0);
+  const parsed = parseMagnitude(value, 'A');
+  return parsed != null && Number.isFinite(parsed) ? parsed : 0;
 }
 
 /**
- * Parsea tensiones en formatos como "120/208V", "220/380V", "480/277V", "120/240V", "208V".
+ * Parsea tensiones en formatos como "120/208V", "220/380V", "480/277V", "208Y/120 V", "13.8 kV", "208V".
  */
 export function parseVoltajes(tensionStr, defaultVLN = 120, defaultVLL = 208) {
   if (!tensionStr || typeof tensionStr !== 'string') {
     return { vln: defaultVLN, vll: defaultVLL };
   }
-  const str = tensionStr.replace(/V/gi, '').trim();
-  if (str.includes('/')) {
-    const parts = str.split('/').map((s) => parseFloat(s.trim())).filter((n) => Number.isFinite(n) && n > 0);
-    if (parts.length >= 2) {
-      const minV = Math.min(parts[0], parts[1]);
-      const maxV = Math.max(parts[0], parts[1]);
-      return { vln: minV, vll: maxV };
+  const slashMatch = tensionStr.match(/(\d+(?:\.\d+)?)\s*[Y∆]?\s*\/\s*(\d+(?:\.\d+)?)/i);
+  if (slashMatch) {
+    const isKv = /k[vV]\b/i.test(tensionStr);
+    const v1 = parseFloat(slashMatch[1]) * (isKv ? 1000 : 1);
+    const v2 = parseFloat(slashMatch[2]) * (isKv ? 1000 : 1);
+    if (Number.isFinite(v1) && Number.isFinite(v2) && v1 > 0 && v2 > 0) {
+      return { vln: Math.min(v1, v2), vll: Math.max(v1, v2) };
     }
   }
-  const single = parseFloat(str);
-  if (Number.isFinite(single) && single > 0) {
+  const single = parseMagnitude(tensionStr, 'V');
+  if (single != null && Number.isFinite(single) && single > 0) {
     if (single <= 150) {
       return { vln: single, vll: Math.round(single * SQRT3) };
     } else {
@@ -56,8 +61,10 @@ export function parseVoltajes(tensionStr, defaultVLN = 120, defaultVLL = 208) {
  * - 1-fase / 2-fases: I = S / VLL (o V)
  */
 export function corrienteNominal(config = {}) {
-  const potenciaVA = safeNum(config.potenciaVA || (config.potenciaKVA ? config.potenciaKVA * 1000 : 0));
-  const voltaje = safeNum(config.voltaje || config.voltajeLL || 208);
+  const kva = config.potenciaKVA != null ? parseMagnitude(config.potenciaKVA, 'kVA') : null;
+  const va = config.potenciaVA != null ? parseMagnitude(config.potenciaVA, 'VA') : null;
+  const potenciaVA = va != null && va > 0 ? va : (kva != null && kva > 0 ? kva * 1000 : 0);
+  const voltaje = parseMagnitude(config.voltaje ?? config.voltajeLL, 'V') || 208;
   const fases = Number(config.fases) === 1 ? 1 : Number(config.fases) === 2 ? 2 : 3;
 
   if (potenciaVA > 0 && voltaje > 0) {

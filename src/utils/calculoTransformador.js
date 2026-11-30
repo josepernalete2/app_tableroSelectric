@@ -66,20 +66,94 @@ export const TIPOS_CONEXION_TRAFO = [
 const SQRT3 = Math.sqrt(3);
 
 /**
+ * Parsea cualquier magnitud eléctrica con unidad opcional (ej. "150 kVA", "0.5 MVA",
+ * "13.8 kV", "208/120 V", "400 A", "60 Hz", "100 kW", "50 kVAR", "2.5 Ω")
+ * normalizando al valor numérico en `defaultUnit`.
+ */
+export function parseMagnitude(rawValue, defaultUnit = '') {
+  if (rawValue == null || rawValue === '') return null;
+  if (typeof rawValue === 'number') {
+    return Number.isFinite(rawValue) ? rawValue : null;
+  }
+
+  const str = String(rawValue).replace(/,/g, '.').trim();
+  if (!str) return null;
+
+  const targetUnit = String(defaultUnit || '').trim().toUpperCase();
+
+  // Casos de tensión con barra (ej. "208/120 V", "208Y/120 V", "480Y/277 V", "120/240 V")
+  const slashMatch = str.match(/([0-9]+(?:\.[0-9]+)?)[^\d/]*\/[^\d/]*([0-9]+(?:\.[0-9]+)?)/);
+  if (slashMatch) {
+    const vA = parseFloat(slashMatch[1]);
+    const vB = parseFloat(slashMatch[2]);
+    if (Number.isFinite(vA) && Number.isFinite(vB)) {
+      const maxV = Math.max(vA, vB);
+      const isKv = /k[vV]\b/i.test(str);
+      const volts = isKv ? maxV * 1000 : maxV;
+      if (targetUnit === 'KV') return volts / 1000;
+      return volts;
+    }
+  }
+
+  const numMatch = str.match(/(-?[0-9]+(?:\.[0-9]+)?)/);
+  if (!numMatch) return null;
+  const num = parseFloat(numMatch[1]);
+  if (!Number.isFinite(num)) return null;
+
+  // Detección de unidad explícita en el texto
+  if (/\bmva\b/i.test(str)) {
+    return targetUnit === 'MVA' ? num : num * 1000;
+  }
+  if (/\bkva\b/i.test(str)) {
+    return targetUnit === 'MVA' ? num / 1000 : num;
+  }
+  if (/\bva\b/i.test(str)) {
+    return targetUnit === 'KVA' ? num / 1000 : num;
+  }
+  if (/\bmw\b/i.test(str)) {
+    return targetUnit === 'MW' ? num : num * 1000;
+  }
+  if (/\bkw\b/i.test(str)) {
+    return targetUnit === 'MW' ? num / 1000 : num;
+  }
+  if (/\bw\b/i.test(str) && !/\bkw\b|\bmw\b/i.test(str)) {
+    return targetUnit === 'KW' ? num / 1000 : num;
+  }
+  if (/\bmvar\b/i.test(str)) {
+    return targetUnit === 'MVAR' ? num : num * 1000;
+  }
+  if (/\bkvar\b/i.test(str)) {
+    return targetUnit === 'MVAR' ? num / 1000 : num;
+  }
+  if (/\bka\b/i.test(str)) {
+    return targetUnit === 'KA' ? num : num * 1000;
+  }
+  if (/\bkv\b/i.test(str)) {
+    if (targetUnit === 'V') return num * 1000;
+    return num;
+  }
+  if (/\bv\b/i.test(str) && !/\bkv\b|\bva\b|\bkva\b|\bmva\b|\bkvar\b/i.test(str)) {
+    if (targetUnit === 'KV') return num / 1000;
+    return num;
+  }
+
+  return num;
+}
+
+/**
  * Parsea y normaliza la potencia en kVA.
  * Admite entradas como "500", "500 kVA", "0.5 MVA", etc.
  */
 export function parsePotenciaKva(potenciaVal, unidad = 'kVA') {
   if (potenciaVal == null || potenciaVal === '') return null;
   const str = String(potenciaVal).replace(/,/g, '.').trim();
-  const isMva = /mva/i.test(str) || String(unidad).toUpperCase() === 'MVA';
-  const cleanNum = parseFloat(str.replace(/[^0-9.]/g, ''));
-  if (isNaN(cleanNum) || cleanNum <= 0) return null;
-
-  if (isMva) {
-    return cleanNum * 1000;
+  const hasExplicitUnit = /\b(mva|kva|va)\b/i.test(str);
+  const val = parseMagnitude(str, hasExplicitUnit ? 'kVA' : unidad);
+  if (val == null || val <= 0) return null;
+  if (!hasExplicitUnit && String(unidad).toUpperCase() === 'MVA') {
+    return val * 1000;
   }
-  return cleanNum;
+  return val;
 }
 
 /**

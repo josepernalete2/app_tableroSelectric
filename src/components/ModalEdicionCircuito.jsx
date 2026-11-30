@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { AMP_OPTIONS, COND_OPTIONS, MARCA_OPTIONS, TIPO_OPTIONS } from '../utils/constants';
 import { getCustomOptions, saveCustomOption } from '../utils/customPresets';
+import CustomCombobox from './CustomCombobox';
 import { validatePoleOccupancy, getRequiredPoles } from '../utils/poleValidation';
 import { useConfirm } from '../context/ConfirmContext';
 import DualPhotoUploader from './DualPhotoUploader';
@@ -855,101 +856,60 @@ export const ModalEdicionCircuito = ({
         ) : null}
       </div>
 
-      <select
+      <CustomCombobox
         value={selectorValue}
-        onChange={handleUniversalElementChange}
-        className="w-full bg-slate-900 border border-slate-750 hover:border-slate-600 rounded-lg px-3 py-2 text-slate-100 text-xs font-medium focus:outline-none focus:border-amber-500 cursor-pointer transition-colors"
-      >
-        <option value="">-- Carga directa / Sin vinculación específica --</option>
-        
-        {/* SECCIÓN 1: NUEVO ELEMENTO POR CREAR (SOLO SI showCreateOptions ES TRUE) */}
-        {showCreateOptions && (
-          <optgroup label="➕ NUEVO ELEMENTO POR CREAR (RESERVA FUTURA)">
-            <option value="NEW_TABLERO">➕ Crear Nuevo Sub-Tablero / Panel</option>
-            <option value="NEW_TRANSFER">➕ Crear Nueva Transferencia (ATS/MTS)</option>
-            <option value="NEW_CCM">➕ Crear Nuevo Centro de Control de Motores (CCM)</option>
-            <option value="NEW_GENERADOR">➕ Crear Nuevo Generador / Planta Eléctrica</option>
-            <option value="NEW_TRANSFORMADOR">➕ Crear Nuevo Transformador de Potencia</option>
-            <option value="NEW_SUBESTACION">➕ Crear Nueva Subestación Eléctrica</option>
-            <option value="NEW_PUNTO_MEDICION">➕ Crear Nuevo Punto de Medición / Analizador</option>
-            <option value="NEW_CARGA">➕ Crear Carga Directa (Bomba, Motor, etc.)</option>
-          </optgroup>
-        )}
-
-        {/* SECCIÓN 2: ELEMENTOS EXISTENTES REGISTRADOS EN EL PROYECTO */}
-        {groupedElements.TABLERO.length > 0 && (
-          <optgroup label="🏢 Tableros y Subtableros Existentes">
-            {groupedElements.TABLERO.map(el => (
-              <option key={el.id} value={el.id}>
-                {cleanElementName(el.nombre, el.id, el.simpleCode)} ({el.simpleCode})
-              </option>
-            ))}
-          </optgroup>
-        )}
-        {groupedElements.TRANSFER.length > 0 && (
-          <optgroup label="🔄 Transferencias (ATS/MTS) Existentes">
-            {groupedElements.TRANSFER.map(el => (
-              <option key={el.id} value={el.id}>
-                {cleanElementName(el.nombre, el.id, el.simpleCode)} ({el.simpleCode})
-              </option>
-            ))}
-          </optgroup>
-        )}
-        {groupedElements.CCM.length > 0 && (
-          <optgroup label="⚙️ Centros de Control de Motores (CCM) Existentes">
-            {groupedElements.CCM.map(el => (
-              <option key={el.id} value={el.id}>
-                {cleanElementName(el.nombre, el.id, el.simpleCode)} ({el.simpleCode})
-              </option>
-            ))}
-          </optgroup>
-        )}
-        {groupedElements.GENERADOR.length > 0 && (
-          <optgroup label="⚡ Generadores y Plantas Existentes">
-            {groupedElements.GENERADOR.map(el => (
-              <option key={el.id} value={el.id}>
-                {cleanElementName(el.nombre, el.id, el.simpleCode)} ({el.simpleCode})
-              </option>
-            ))}
-          </optgroup>
-        )}
-        {groupedElements.SUBESTACION.length > 0 && (
-          <optgroup label="🏛️ Subestaciones Eléctricas Existentes">
-            {groupedElements.SUBESTACION.map(el => (
-              <option key={el.id} value={el.id}>
-                {cleanElementName(el.nombre, el.id, el.simpleCode)} ({el.simpleCode})
-              </option>
-            ))}
-          </optgroup>
-        )}
-        {groupedElements.TRANSFORMADOR.length > 0 && (
-          <optgroup label="🔌 Transformadores Existentes">
-            {groupedElements.TRANSFORMADOR.map(el => (
-              <option key={el.id} value={el.id}>
-                {cleanElementName(el.nombre, el.id, el.simpleCode)} ({el.simpleCode})
-              </option>
-            ))}
-          </optgroup>
-        )}
-        {groupedElements.PUNTO_MEDICION.length > 0 && (
-          <optgroup label="📊 Equipos / Puntos de Medida Existentes">
-            {groupedElements.PUNTO_MEDICION.map(el => (
-              <option key={el.id} value={el.id}>
-                {cleanElementName(el.nombre, el.id, el.simpleCode)} ({el.simpleCode})
-              </option>
-            ))}
-          </optgroup>
-        )}
-        {groupedElements.OTROS.length > 0 && (
-          <optgroup label="📦 Otros Elementos Registrados">
-            {groupedElements.OTROS.map(el => (
-              <option key={el.id} value={el.id}>
-                {cleanElementName(el.nombre, el.id, el.simpleCode)} ({el.simpleCode})
-              </option>
-            ))}
-          </optgroup>
-        )}
-      </select>
+        onChange={(val) => handleUniversalElementChange({ target: { value: val } })}
+        allowCustom={false}
+        searchable={true}
+        options={[
+          { value: '', label: '-- Carga directa / Sin vinculación específica --' },
+          ...(showCreateOptions
+            ? [
+                { value: 'NEW_TABLERO', label: '➕ Crear Nuevo Sub-Tablero / Panel' },
+                { value: 'NEW_TRANSFER', label: '➕ Crear Nueva Transferencia (ATS/MTS)' },
+                { value: 'NEW_CCM', label: '➕ Crear Nuevo Centro de Control de Motores (CCM)' },
+                { value: 'NEW_GENERADOR', label: '➕ Crear Nuevo Generador / Planta Eléctrica' },
+                { value: 'NEW_TRANSFORMADOR', label: '➕ Crear Nuevo Transformador de Potencia' },
+                { value: 'NEW_SUBESTACION', label: '➕ Crear Nueva Subestación Eléctrica' },
+                { value: 'NEW_PUNTO_MEDICION', label: '➕ Crear Nuevo Punto de Medición / Analizador' },
+                { value: 'NEW_CARGA', label: '➕ Crear Carga Directa (Bomba, Motor, etc.)' }
+              ]
+            : []),
+          ...groupedElements.TABLERO.map((el) => ({
+            value: el.id,
+            label: `🏢 ${cleanElementName(el.nombre, el.id, el.simpleCode)} (${el.simpleCode})`
+          })),
+          ...groupedElements.TRANSFER.map((el) => ({
+            value: el.id,
+            label: `🔄 ${cleanElementName(el.nombre, el.id, el.simpleCode)} (${el.simpleCode})`
+          })),
+          ...groupedElements.CCM.map((el) => ({
+            value: el.id,
+            label: `⚙️ ${cleanElementName(el.nombre, el.id, el.simpleCode)} (${el.simpleCode})`
+          })),
+          ...groupedElements.GENERADOR.map((el) => ({
+            value: el.id,
+            label: `⚡ ${cleanElementName(el.nombre, el.id, el.simpleCode)} (${el.simpleCode})`
+          })),
+          ...groupedElements.SUBESTACION.map((el) => ({
+            value: el.id,
+            label: `🏛️ ${cleanElementName(el.nombre, el.id, el.simpleCode)} (${el.simpleCode})`
+          })),
+          ...groupedElements.TRANSFORMADOR.map((el) => ({
+            value: el.id,
+            label: `🔌 ${cleanElementName(el.nombre, el.id, el.simpleCode)} (${el.simpleCode})`
+          })),
+          ...groupedElements.PUNTO_MEDICION.map((el) => ({
+            value: el.id,
+            label: `📊 ${cleanElementName(el.nombre, el.id, el.simpleCode)} (${el.simpleCode})`
+          })),
+          ...groupedElements.OTROS.map((el) => ({
+            value: el.id,
+            label: `📦 ${cleanElementName(el.nombre, el.id, el.simpleCode)} (${el.simpleCode})`
+          }))
+        ]}
+        inputClassName="min-h-[38px] font-sans font-medium"
+      />
 
       {/* Input contextual si se elige crear un elemento nuevo como reserva futura */}
       {showCreateOptions && isCreatingNewProvisional && (
@@ -1076,17 +1036,17 @@ export const ModalEdicionCircuito = ({
                   <label className="block text-slate-400 font-bold uppercase tracking-wider text-[9px] mb-1">
                     Cantidad de Polos
                   </label>
-                  <select
-                    value={numPolos}
-                    onChange={(e) => setNumPolos(parseInt(e.target.value, 10))}
-                    className="w-full bg-slate-900 border border-slate-750 rounded-xl px-2.5 py-2 text-slate-100 font-semibold focus:outline-none focus:border-amber-500 cursor-pointer"
-                  >
-                    {[1, 2, 3].map((p) => (
-                      <option key={p} value={p}>
-                        {p === 1 ? '1P (Monofásico)' : p === 2 ? '2P (Bifásico)' : '3P (Trifásico)'}
-                      </option>
-                    ))}
-                  </select>
+                  <CustomCombobox
+                    value={String(numPolos)}
+                    onChange={(val) => setNumPolos(parseInt(val, 10) || 1)}
+                    allowCustom={false}
+                    options={[
+                      { value: '1', label: '1P (Monofásico)' },
+                      { value: '2', label: '2P (Bifásico)' },
+                      { value: '3', label: '3P (Trifásico)' }
+                    ]}
+                    inputClassName="min-h-[38px] font-semibold font-sans"
+                  />
                 </div>
 
                 <div>
@@ -1111,10 +1071,9 @@ export const ModalEdicionCircuito = ({
                   <label className="block text-slate-400 font-bold uppercase tracking-wider text-[9px] mb-1">
                     Estado del Polo
                   </label>
-                  <select
+                  <CustomCombobox
                     value={estado}
-                    onChange={(e) => {
-                      const val = e.target.value;
+                    onChange={(val) => {
                       setEstado(val);
                       if (val === 'RESERVA' || val === 'DISPONIBLE') {
                         setNombreArtefacto(val);
@@ -1124,12 +1083,14 @@ export const ModalEdicionCircuito = ({
                         setPotenciaWatts('');
                       }
                     }}
-                    className="w-full bg-slate-900 border border-slate-750 rounded-xl px-2.5 py-2 text-slate-100 font-semibold focus:outline-none focus:border-amber-500 cursor-pointer"
-                  >
-                    <option value="ACTIVO">🟢 ACTIVO (Con Carga)</option>
-                    <option value="RESERVA">🟡 RESERVA (Bloqueado)</option>
-                    <option value="DISPONIBLE">⚪ DISPONIBLE (Libre)</option>
-                  </select>
+                    allowCustom={false}
+                    options={[
+                      { value: 'ACTIVO', label: '🟢 ACTIVO (Con Carga)' },
+                      { value: 'RESERVA', label: '🟡 RESERVA (Bloqueado)' },
+                      { value: 'DISPONIBLE', label: '⚪ DISPONIBLE (Libre)' }
+                    ]}
+                    inputClassName="min-h-[38px] font-semibold font-sans"
+                  />
                 </div>
               </div>
 
@@ -1343,33 +1304,25 @@ export const ModalEdicionCircuito = ({
                     <label className="block text-xs font-bold text-slate-300 mb-1">
                       Breaker (Amperaje)
                     </label>
-                    <input
-                      type="text"
-                      list="list-amp-options"
+                    <CustomCombobox
                       value={breakerAmp}
-                      onChange={(e) => setBreakerAmp(e.target.value)}
-                      placeholder="Ej. 20, 30, 100, 225..."
-                      className="w-full px-3 py-2 text-sm border border-slate-700 rounded-lg bg-slate-950 text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      onChange={(val) => setBreakerAmp(val)}
+                      category="breaker_amperios"
+                      defaultOptions={AMP_OPTIONS}
+                      placeholder="Ej. 20 A, 30 A, 100 A, 225 A..."
                     />
-                    <datalist id="list-amp-options">
-                      {getCustomOptions('breaker_amperios', AMP_OPTIONS).map(opt => <option key={opt} value={opt} />)}
-                    </datalist>
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-300 mb-1">
                       Conductor (Calibre)
                     </label>
-                    <input
-                      type="text"
-                      list="list-cond-options"
+                    <CustomCombobox
                       value={conductor}
-                      onChange={(e) => setConductor(e.target.value)}
-                      placeholder="Ej. 12, 10, 8, 4/0..."
-                      className="w-full px-3 py-2 text-sm border border-slate-700 rounded-lg bg-slate-950 text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      onChange={(val) => setConductor(val)}
+                      category="conductores"
+                      defaultOptions={COND_OPTIONS}
+                      placeholder="Ej. 12 AWG, 10 AWG, 4/0..."
                     />
-                    <datalist id="list-cond-options">
-                      {getCustomOptions('conductores', COND_OPTIONS).map(opt => <option key={opt} value={opt} />)}
-                    </datalist>
                   </div>
                 </div>
 
@@ -1378,33 +1331,25 @@ export const ModalEdicionCircuito = ({
                     <label className="block text-xs font-bold text-slate-300 mb-1">
                       Breaker (Marca)
                     </label>
-                    <input
-                      type="text"
-                      list="list-marca-options"
+                    <CustomCombobox
                       value={breakerMarca}
-                      onChange={(e) => setBreakerMarca(e.target.value)}
+                      onChange={(val) => setBreakerMarca(val)}
+                      category="marcas_breaker"
+                      defaultOptions={MARCA_OPTIONS}
                       placeholder="Ej. GE, EATON, ABB, CHINT..."
-                      className="w-full px-3 py-2 text-sm border border-slate-700 rounded-lg bg-slate-950 text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
                     />
-                    <datalist id="list-marca-options">
-                      {getCustomOptions('marcas_breaker', MARCA_OPTIONS).map(opt => <option key={opt} value={opt} />)}
-                    </datalist>
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-300 mb-1">
                       Breaker (Tipo)
                     </label>
-                    <input
-                      type="text"
-                      list="list-tipo-options"
+                    <CustomCombobox
                       value={breakerTipo}
-                      onChange={(e) => setBreakerTipo(e.target.value)}
+                      onChange={(val) => setBreakerTipo(val)}
+                      category="tipos_breaker"
+                      defaultOptions={TIPO_OPTIONS}
                       placeholder="Ej. TQ, TQD, M35..."
-                      className="w-full px-3 py-2 text-sm border border-slate-700 rounded-lg bg-slate-950 text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
                     />
-                    <datalist id="list-tipo-options">
-                      {getCustomOptions('tipos_breaker', TIPO_OPTIONS).map(opt => <option key={opt} value={opt} />)}
-                    </datalist>
                   </div>
                 </div>
 
@@ -1626,16 +1571,14 @@ export const ModalEdicionCircuito = ({
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div>
                   <label className="block text-slate-400 font-bold mb-1">Nivel Tensión MT</label>
-                  <select
+                  <CustomCombobox
                     value={nivelMT}
-                    onChange={(e) => setNivelMT(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white"
-                  >
-                    <option value="13.8 kV">13.8 kV</option>
-                    <option value="24 kV">24 kV</option>
-                    <option value="34.5 kV">34.5 kV</option>
-                    <option value="4.16 kV">4.16 kV</option>
-                  </select>
+                    onChange={(val) => setNivelMT(val)}
+                    category="tension_mt"
+                    defaultOptions={['13.8 kV', '24 kV', '34.5 kV', '4.16 kV']}
+                    placeholder="Ej. 13.8 kV"
+                    inputClassName="min-h-[36px]"
+                  />
                 </div>
                 <div>
                   <label className="block text-slate-400 font-bold mb-1">Calibre Conductor MT</label>
@@ -1659,14 +1602,16 @@ export const ModalEdicionCircuito = ({
                 </div>
                 <div>
                   <label className="block text-slate-400 font-bold mb-1">Pararrayos MT Instalado</label>
-                  <select
+                  <CustomCombobox
                     value={pararrayos}
-                    onChange={(e) => setPararrayos(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white"
-                  >
-                    <option value="Sí">Sí</option>
-                    <option value="No">No</option>
-                  </select>
+                    onChange={(val) => setPararrayos(val)}
+                    allowCustom={false}
+                    options={[
+                      { value: 'Sí', label: 'Sí' },
+                      { value: 'No', label: 'No' }
+                    ]}
+                    inputClassName="min-h-[36px]"
+                  />
                 </div>
               </div>
               <button
@@ -1750,15 +1695,14 @@ export const ModalEdicionCircuito = ({
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div>
                   <label className="block text-slate-400 font-bold mb-1">Tensión Secundaria BT</label>
-                  <select
+                  <CustomCombobox
                     value={tensionSecundaria}
-                    onChange={(e) => setTensionSecundaria(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white"
-                  >
-                    <option value="208/120V">208/120 V</option>
-                    <option value="480/277V">480/277 V</option>
-                    <option value="380/220V">380/220 V</option>
-                  </select>
+                    onChange={(val) => setTensionSecundaria(val)}
+                    category="tension_bt"
+                    defaultOptions={['208/120 V', '480/277 V', '380/220 V', '120/240 V']}
+                    placeholder="Ej. 208/120 V"
+                    inputClassName="min-h-[36px]"
+                  />
                 </div>
                 <div>
                   <label className="block text-slate-400 font-bold mb-1">Configuración Conductores</label>
@@ -1772,15 +1716,13 @@ export const ModalEdicionCircuito = ({
                 </div>
                 <div>
                   <label className="block text-slate-400 font-bold mb-1">Canalización de Salida</label>
-                  <select
+                  <CustomCombobox
                     value={canalizacion}
-                    onChange={(e) => setCanalizacion(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white"
-                  >
-                    <option value="Bandeja Portacables">Bandeja Portacables</option>
-                    <option value="Tubería Conduit">Tubería Conduit</option>
-                    <option value="Trinchera Subterránea">Trinchera Subterránea</option>
-                  </select>
+                    onChange={(val) => setCanalizacion(val)}
+                    category="canalizaciones"
+                    defaultOptions={['Bandeja Portacables', 'Tubería Conduit', 'Trinchera Subterránea']}
+                    inputClassName="min-h-[36px]"
+                  />
                 </div>
                 <div>
                   <label className="block text-slate-400 font-bold mb-1">Capacidad Breaker Aguas Abajo</label>
@@ -1896,15 +1838,13 @@ export const ModalEdicionCircuito = ({
                     </div>
                     <div>
                       <label className="block text-slate-400 font-bold mb-1">Señal Arranque Cableada</label>
-                      <select
+                      <CustomCombobox
                         value={senalArranque}
-                        onChange={(e) => setSenalArranque(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white"
-                      >
-                        <option value="Sí - Cableado 24VDC">Sí - Cableado 24VDC</option>
-                        <option value="Sí - Modbus/Comms">Sí - Modbus/Comms</option>
-                        <option value="No - Arranque Manual">No - Arranque Manual</option>
-                      </select>
+                        onChange={(val) => setSenalArranque(val)}
+                        category="senal_arranque"
+                        defaultOptions={['Sí - Cableado 24VDC', 'Sí - Modbus/Comms', 'No - Arranque Manual']}
+                        inputClassName="min-h-[36px]"
+                      />
                     </div>
                     <div>
                       <label className="block text-slate-400 font-bold mb-1">Potencia Respaldo (kVA/kW)</label>
@@ -2012,15 +1952,13 @@ export const ModalEdicionCircuito = ({
                     </div>
                     <div>
                       <label className="block text-slate-400 font-bold mb-1">Tipo de Conmutador</label>
-                      <select
+                      <CustomCombobox
                         value={tipoConmutador}
-                        onChange={(e) => setTipoConmutador(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white"
-                      >
-                        <option value="Motorizado Interlocked">Motorizado Interlocked</option>
-                        <option value="Contactores Mecánicos">Contactores Mecánicos</option>
-                        <option value="Estático STS">Estático STS</option>
-                      </select>
+                        onChange={(val) => setTipoConmutador(val)}
+                        category="tipo_conmutador"
+                        defaultOptions={['Motorizado Interlocked', 'Contactores Mecánicos', 'Estático STS']}
+                        inputClassName="min-h-[36px]"
+                      />
                     </div>
                   </div>
                   <button
@@ -2052,15 +1990,13 @@ export const ModalEdicionCircuito = ({
                     </div>
                     <div>
                       <label className="block text-slate-400 font-bold mb-1">Enclavamiento Verificado</label>
-                      <select
+                      <CustomCombobox
                         value={pararrayos}
-                        onChange={(e) => setPararrayos(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white"
-                      >
-                        <option value="Mecánico y Eléctrico">Mecánico y Eléctrico</option>
-                        <option value="Solo Eléctrico">Solo Eléctrico</option>
-                        <option value="Pendiente">Pendiente</option>
-                      </select>
+                        onChange={(val) => setPararrayos(val)}
+                        category="enclavamiento_ats"
+                        defaultOptions={['Mecánico y Eléctrico', 'Solo Eléctrico', 'Pendiente']}
+                        inputClassName="min-h-[36px]"
+                      />
                     </div>
                   </div>
                   <button
@@ -2162,16 +2098,18 @@ export const ModalEdicionCircuito = ({
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="block text-slate-400 font-bold mb-1">Esquema de Arranque</label>
-                        <select
+                        <CustomCombobox
                           value={esquemaArranque}
-                          onChange={(e) => setEsquemaArranque(e.target.value)}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white"
-                        >
-                          <option value="Directo (DOL)">Directo (DOL)</option>
-                          <option value="Estrella-Triángulo">Estrella-Triángulo</option>
-                          <option value="Variador de Frecuencia (VFD)">Variador de Frecuencia (VFD)</option>
-                          <option value="Arrancador Suave (Soft Starter)">Arrancador Suave (Soft Starter)</option>
-                        </select>
+                          onChange={(val) => setEsquemaArranque(val)}
+                          category="esquema_arranque"
+                          defaultOptions={[
+                            'Directo (DOL)',
+                            'Estrella-Triángulo',
+                            'Variador de Frecuencia (VFD)',
+                            'Arrancador Suave (Soft Starter)'
+                          ]}
+                          inputClassName="min-h-[36px]"
+                        />
                       </div>
                       <div>
                         <label className="block text-slate-400 font-bold mb-1">Potencia Motor (HP/kW)</label>
@@ -2409,31 +2347,25 @@ export const ModalEdicionCircuito = ({
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold text-slate-300 mb-1">Breaker (Amperaje)</label>
-                    <input
-                      type="text"
-                      list="list-amp-options-vincular"
+                    <CustomCombobox
                       value={breakerAmp}
-                      onChange={(e) => setBreakerAmp(e.target.value)}
-                      placeholder="Ej. 60, 100, 225..."
-                      className="w-full px-2.5 py-1.5 text-xs border border-slate-700 rounded-lg bg-slate-900 text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      onChange={(val) => setBreakerAmp(val)}
+                      category="breaker_amperios"
+                      defaultOptions={AMP_OPTIONS}
+                      placeholder="Ej. 60 A, 100 A, 225 A..."
+                      inputClassName="min-h-[34px]"
                     />
-                    <datalist id="list-amp-options-vincular">
-                      {getCustomOptions('breaker_amperios', AMP_OPTIONS).map(opt => <option key={opt} value={opt} />)}
-                    </datalist>
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-slate-300 mb-1">Conductor (Calibre)</label>
-                    <input
-                      type="text"
-                      list="list-cond-options-vincular"
+                    <CustomCombobox
                       value={conductor}
-                      onChange={(e) => setConductor(e.target.value)}
+                      onChange={(val) => setConductor(val)}
+                      category="conductores"
+                      defaultOptions={COND_OPTIONS}
                       placeholder="Ej. 4 AWG, 2/0..."
-                      className="w-full px-2.5 py-1.5 text-xs border border-slate-700 rounded-lg bg-slate-900 text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      inputClassName="min-h-[34px]"
                     />
-                    <datalist id="list-cond-options-vincular">
-                      {getCustomOptions('conductores', COND_OPTIONS).map(opt => <option key={opt} value={opt} />)}
-                    </datalist>
                   </div>
                 </div>
               </div>
@@ -2502,19 +2434,21 @@ export const ModalEdicionCircuito = ({
                   <label className="block text-xs font-bold text-slate-300 mb-1">
                     Tipo de Sub-Elemento
                   </label>
-                  <select
+                  <CustomCombobox
                     value={provisionalTipo}
-                    onChange={(e) => setProvisionalTipo(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-700 rounded-lg bg-slate-900 text-white focus:ring-2 focus:ring-amber-500 focus:outline-none cursor-pointer"
-                  >
-                    <option value="TABLERO">🏢 Sub-Tablero / Panel Eléctrico</option>
-                    <option value="TRANSFER">🔄 Transferencia (ATS/MTS)</option>
-                    <option value="CCM">⚙️ Centro de Control de Motores (CCM)</option>
-                    <option value="GENERADOR">⚡ Generador / Planta Eléctrica</option>
-                    <option value="TRANSFORMADOR">🔌 Transformador de Potencia</option>
-                    <option value="SUBESTACION">🏛️ Subestación Eléctrica</option>
-                    <option value="PUNTO_MEDICION">📊 Punto de Medición / Analizador</option>
-                  </select>
+                    onChange={(val) => setProvisionalTipo(val)}
+                    allowCustom={false}
+                    options={[
+                      { value: 'TABLERO', label: '🏢 Sub-Tablero / Panel Eléctrico' },
+                      { value: 'TRANSFER', label: '🔄 Transferencia (ATS/MTS)' },
+                      { value: 'CCM', label: '⚙️ Centro de Control de Motores (CCM)' },
+                      { value: 'GENERADOR', label: '⚡ Generador / Planta Eléctrica' },
+                      { value: 'TRANSFORMADOR', label: '🔌 Transformador de Potencia' },
+                      { value: 'SUBESTACION', label: '🏛️ Subestación Eléctrica' },
+                      { value: 'PUNTO_MEDICION', label: '📊 Punto de Medición / Analizador' }
+                    ]}
+                    inputClassName="min-h-[38px] font-sans"
+                  />
                 </div>
               </div>
 
@@ -2619,14 +2553,13 @@ export const ModalEdicionCircuito = ({
                 <label className="block text-xs font-bold text-slate-300 mb-1">
                   Conductor (Calibre opcional)
                 </label>
-                <select
+                <CustomCombobox
                   value={conductor}
-                  onChange={(e) => setConductor(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-700 rounded-lg bg-slate-950 text-white focus:ring-2 focus:ring-amber-500 focus:outline-none cursor-pointer"
-                >
-                  <option value="">-- Sin especificar --</option>
-                  {getCustomOptions('conductores', COND_OPTIONS).map(opt => <option key={opt} value={opt}>{opt}</option>)}
-                </select>
+                  onChange={(val) => setConductor(val)}
+                  category="conductores"
+                  defaultOptions={COND_OPTIONS}
+                  placeholder="Ej. 12 AWG, 10 AWG, 4/0..."
+                />
               </div>
 
               {/* Fotografía de Evidencia */}

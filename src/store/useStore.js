@@ -4187,7 +4187,12 @@ export const useStore = create(
           ...tableroData,
           tipoElemento: 'TABLERO',
           datosTecnicos: {
-            maxPoles: tableroData.maxPoles || 24,
+            maxPoles: tableroData.maxPoles ?? '',
+            usoElectrico: tableroData.usoElectrico ?? '',
+            capacidadPolos: tableroData.capacidadPolos ?? '',
+            montaje: tableroData.montaje ?? '',
+            nivelHermeticidad: tableroData.nivelHermeticidad ?? '',
+            tension: tableroData.tension ?? '',
             barrasPrincipales: tableroData.barrasPrincipales || { ia: '0', ib: '0', ic: '0' },
             breakerPrincipal: tableroData.breakerPrincipal || { marca: '', tipo: '', amp: '' },
             voltaje: tableroData.voltaje || { va: '', vb: '', vc: '', vab: '', vbc: '', vca: '' },

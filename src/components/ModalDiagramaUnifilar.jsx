@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import CustomCombobox from './CustomCombobox';
 import { 
   X, 
   ExternalLink, 
@@ -908,18 +909,20 @@ export default function ModalDiagramaUnifilar({
 
                       <div>
                         <label className="block text-slate-450 font-bold mb-1 uppercase text-[9px] tracking-wider">Tipo de Equipo</label>
-                        <select
+                        <CustomCombobox
                           value={editTipo}
-                          onChange={(e) => setEditTipo(e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-slate-100 focus:outline-none focus:border-amber-500 font-sans cursor-pointer"
-                        >
-                          <option value="TABLERO">Tablero Eléctrico</option>
-                          <option value="TRANSFORMADOR">Transformador</option>
-                          <option value="GENERADOR">Generador / Planta</option>
-                          <option value="TRANSFER">Transferencia (ATS/MTS)</option>
-                          <option value="SUBESTACION">Celda Subestación</option>
-                          <option value="OTRO">Otro Elemento</option>
-                        </select>
+                          onChange={(val) => setEditTipo(val)}
+                          allowCustom={false}
+                          options={[
+                            { value: 'TABLERO', label: 'Tablero Eléctrico' },
+                            { value: 'TRANSFORMADOR', label: 'Transformador' },
+                            { value: 'GENERADOR', label: 'Generador / Planta' },
+                            { value: 'TRANSFER', label: 'Transferencia (ATS/MTS)' },
+                            { value: 'SUBESTACION', label: 'Celda Subestación' },
+                            { value: 'OTRO', label: 'Otro Elemento' }
+                          ]}
+                          inputClassName="font-sans"
+                        />
                       </div>
 
                       <div>

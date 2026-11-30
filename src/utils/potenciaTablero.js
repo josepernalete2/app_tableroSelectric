@@ -3,6 +3,8 @@
  * Cumple con normas COVENIN / IEC / IEEE para estimación de potencia aparente (kVA) y activa (kW).
  */
 
+import { parseMagnitude } from './calculoTransformador';
+
 export const calcularPotenciaEstimadaTablero = (tablero) => {
   if (!tablero) {
     return {
@@ -25,9 +27,11 @@ export const calcularPotenciaEstimadaTablero = (tablero) => {
   }
 
   // Si ya tiene una potencia explícita definida en kva / kw
-  if (dt.kva && !isNaN(parseFloat(dt.kva))) {
-    const kvaVal = parseFloat(dt.kva);
-    const kwVal = parseFloat(dt.kw || (kvaVal * 0.9).toFixed(1));
+  const parsedKva = parseMagnitude(dt.kva, 'kVA');
+  if (parsedKva != null && parsedKva > 0) {
+    const kvaVal = parsedKva;
+    const parsedKw = parseMagnitude(dt.kw, 'kW');
+    const kwVal = parsedKw != null ? parsedKw : parseFloat((kvaVal * 0.9).toFixed(1));
     return {
       kva: kvaVal,
       kw: kwVal,
@@ -44,16 +48,16 @@ export const calcularPotenciaEstimadaTablero = (tablero) => {
 
   const voltRaw = tablero.voltaje || dt.voltaje || dt.voltajeAcometida || dt.tension || '208/120 V';
   if (typeof voltRaw === 'string') {
-    const match = voltRaw.match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
+    const match = voltRaw.match(/(\d+(?:\.\d+)?)\s*[Y∆]?\s*\/\s*(\d+(?:\.\d+)?)/i);
     if (match) {
       const v1 = parseFloat(match[1]);
       const v2 = parseFloat(match[2]);
-      vLL = Math.max(v1, v2);
-      vLN = Math.min(v1, v2);
+      const isKv = /k[vV]\b/i.test(voltRaw);
+      vLL = Math.max(v1, v2) * (isKv ? 1000 : 1);
+      vLN = Math.min(v1, v2) * (isKv ? 1000 : 1);
     } else {
-      const singleMatch = voltRaw.match(/(\d+(?:\.\d+)?)/);
-      if (singleMatch) {
-        const val = parseFloat(singleMatch[1]);
+      const val = parseMagnitude(voltRaw, 'V');
+      if (val != null && val > 0) {
         if (val > 300) {
           vLL = val;
           vLN = val / Math.sqrt(3);
@@ -68,14 +72,14 @@ export const calcularPotenciaEstimadaTablero = (tablero) => {
       }
     }
   } else if (typeof voltRaw === 'object' && voltRaw !== null) {
-    const vab = parseFloat(voltRaw.vab || 0);
-    const vbc = parseFloat(voltRaw.vbc || 0);
-    const vca = parseFloat(voltRaw.vca || 0);
+    const vab = parseMagnitude(voltRaw.vab, 'V') || 0;
+    const vbc = parseMagnitude(voltRaw.vbc, 'V') || 0;
+    const vca = parseMagnitude(voltRaw.vca, 'V') || 0;
     const lineVals = [vab, vbc, vca].filter(v => v > 0);
 
-    const va = parseFloat(voltRaw.va || 0);
-    const vb = parseFloat(voltRaw.vb || 0);
-    const vc = parseFloat(voltRaw.vc || 0);
+    const va = parseMagnitude(voltRaw.va, 'V') || 0;
+    const vb = parseMagnitude(voltRaw.vb, 'V') || 0;
+    const vc = parseMagnitude(voltRaw.vc, 'V') || 0;
     const phaseVals = [va, vb, vc].filter(v => v > 0);
 
     if (lineVals.length > 0) {
@@ -95,9 +99,9 @@ export const calcularPotenciaEstimadaTablero = (tablero) => {
 
   // 1. Método Medición Operativa: Corrientes medidas en barras principales (IA, IB, IC)
   const barras = tablero.barrasPrincipales || dt.barrasPrincipales || {};
-  const ia = parseFloat(barras.ia || 0);
-  const ib = parseFloat(barras.ib || 0);
-  const ic = parseFloat(barras.ic || 0);
+  const ia = parseMagnitude(barras.ia, 'A') || 0;
+  const ib = parseMagnitude(barras.ib, 'A') || 0;
+  const ic = parseMagnitude(barras.ic, 'A') || 0;
 
   if (ia > 0 || ib > 0 || ic > 0) {
     // Potencia aparente real por suma de fases activas: S = (I_A + I_B + I_C) * V_LN / 1000

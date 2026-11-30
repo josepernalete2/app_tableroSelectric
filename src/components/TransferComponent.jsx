@@ -38,6 +38,7 @@ import ModalEditarIdElemento from './ModalEditarIdElemento';
 import ElementQuickPreviewModal from './ElementQuickPreviewModal';
 import MetrologiaElectricaSection from './MetrologiaElectricaSection';
 import DualPhotoUploader from './DualPhotoUploader';
+import CustomCombobox from './CustomCombobox';
 import { 
   TENSIONES_COVENIN_159_BT, 
   TENSIONES_COVENIN_TODAS, 
@@ -580,10 +581,10 @@ export default function TransferComponent({
 
   // Valores de configuración operativa
   const modoOperativo = dt.modoOperativo || dt.tipoTransferenciaOperativa || (dt.tipoTransferencia?.toUpperCase().includes('MANUAL') || dt.tipoTransferencia?.toUpperCase().includes('MTS') ? 'MTS' : 'ATS');
-  const estadoServicio = dt.estadoServicio || 'En Servicio'; // 'En Servicio' | 'Fuera de Servicio'
-  const tipoTransicion = dt.tipoTransicion || 'ABIERTA'; // 'ABIERTA' | 'CERRADA' | 'RETARDADA'
-  const polos = dt.polos || '4P';
-  const frecuencia = dt.frecuencia || '60 Hz';
+  const estadoServicio = dt.estadoServicio ?? 'En Servicio'; // 'En Servicio' | 'Fuera de Servicio'
+  const tipoTransicion = dt.tipoTransicion ?? 'ABIERTA'; // 'ABIERTA' | 'CERRADA' | 'RETARDADA'
+  const polos = dt.polos ?? '4P';
+  const frecuencia = dt.frecuencia ?? '60 Hz';
 
   // Valores de Fuente Normal (Fuente A) - con respaldo automático en modo lectura
   const rawFuenteNormal = dt.fuenteNormalNombre || dt.alimentacionGenerador1 || dt.alimentacionCorpoelec || '';
@@ -813,34 +814,30 @@ export default function TransferComponent({
               {/* Polos y Frecuencia desacoplados */}
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-bold">N° DE POLOS:</span>
+                  <span className="text-[10px] text-slate-400 block font-bold mb-1">N° DE POLOS:</span>
                   {isEditing ? (
-                    <select
+                    <CustomCombobox
                       value={polos}
-                      onChange={(e) => handleDtChange('polos', e.target.value)}
-                      className="w-full mt-1 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-100 text-xs font-bold"
-                    >
-                      {POLOS_TRANSFERENCIA.map(p => (
-                        <option key={p} value={p}>{p}</option>
-                      ))}
-                    </select>
+                      onChange={(val) => handleDtChange('polos', val)}
+                      category="transfer_polos"
+                      defaultOptions={POLOS_TRANSFERENCIA}
+                      placeholder="Ej. 3 Polos, 4 Polos..."
+                    />
                   ) : (
                     <span className="text-amber-400 font-bold text-sm block mt-0.5">{polos}</span>
                   )}
                 </div>
 
                 <div className="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-bold">FRECUENCIA:</span>
+                  <span className="text-[10px] text-slate-400 block font-bold mb-1">FRECUENCIA:</span>
                   {isEditing ? (
-                    <select
+                    <CustomCombobox
                       value={frecuencia}
-                      onChange={(e) => handleDtChange('frecuencia', e.target.value)}
-                      className="w-full mt-1 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-100 text-xs font-bold"
-                    >
-                      {FRECUENCIAS_NORMALIZADAS.map(f => (
-                        <option key={f} value={f}>{f}</option>
-                      ))}
-                    </select>
+                      onChange={(val) => handleDtChange('frecuencia', val)}
+                      category="transfer_frecuencia"
+                      defaultOptions={FRECUENCIAS_NORMALIZADAS}
+                      placeholder="Ej. 60 Hz"
+                    />
                   ) : (
                     <span className="text-sky-400 font-bold text-sm block mt-0.5">{frecuencia}</span>
                   )}
@@ -1314,14 +1311,15 @@ export default function TransferComponent({
                 Estado de Operatividad:
               </span>
               {isEditing ? (
-                <select
-                  value={estadoServicio}
-                  onChange={(e) => handleDtChange('estadoServicio', e.target.value)}
-                  className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-100 font-bold focus:outline-none focus:border-amber-500 cursor-pointer"
-                >
-                  <option value="En Servicio">🟢 En Servicio</option>
-                  <option value="Fuera de Servicio">🔴 Fuera de Servicio</option>
-                </select>
+                <div className="min-w-[190px]">
+                  <CustomCombobox
+                    value={estadoServicio}
+                    onChange={(val) => handleDtChange('estadoServicio', val)}
+                    category="transfer_estado_servicio"
+                    defaultOptions={['En Servicio', 'Fuera de Servicio', 'En Mantenimiento', 'Reserva']}
+                    placeholder="Estado..."
+                  />
+                </div>
               ) : (
                 <span className={`px-3 py-1 print:px-1.5 print:py-0.5 rounded-lg print:rounded text-xs print:text-[9px] font-bold font-mono ${
                   estadoServicio === 'En Servicio' 
@@ -1340,15 +1338,15 @@ export default function TransferComponent({
                 Transición:
               </span>
               {isEditing ? (
-                <select
-                  value={tipoTransicion}
-                  onChange={(e) => handleDtChange('tipoTransicion', e.target.value)}
-                  className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-100 font-bold focus:outline-none focus:border-amber-500 cursor-pointer"
-                >
-                  <option value="ABIERTA">Abierta (Break-Before-Make / I-0-II)</option>
-                  <option value="CERRADA">Cerrada (Make-Before-Break / Sin Corte)</option>
-                  <option value="RETARDADA">Retardada (Pausa Programada en Cero)</option>
-                </select>
+                <div className="min-w-[230px]">
+                  <CustomCombobox
+                    value={tipoTransicion}
+                    onChange={(val) => handleDtChange('tipoTransicion', val)}
+                    category="transfer_tipo_transicion"
+                    defaultOptions={['ABIERTA', 'CERRADA', 'RETARDADA']}
+                    placeholder="Tipo de transición..."
+                  />
+                </div>
               ) : (
                 <span className="tablero-badge-sky px-3 py-1 print:px-1.5 print:py-0.5 bg-slate-900 text-sky-400 border border-sky-500/30 rounded-lg print:rounded text-xs print:text-[9px] font-bold font-mono">
                   {tipoTransicion === 'CERRADA' ? '⚡ Cerrada' :
@@ -1408,15 +1406,17 @@ export default function TransferComponent({
                     <span className="text-[10px] font-bold text-amber-400 uppercase block font-mono">
                       Crear Equipo Alimentado al Vuelo:
                     </span>
-                    <select
+                    <CustomCombobox
                       value={newSalidaTipo}
-                      onChange={(e) => setNewSalidaTipo(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-100 text-xs font-bold cursor-pointer"
-                    >
-                      <option value="TABLERO">Sub-Tablero / Panel</option>
-                      <option value="CCM">Centro de Control (CCM)</option>
-                      <option value="TRANSFER">Transferencia Secundaria</option>
-                    </select>
+                      onChange={(val) => setNewSalidaTipo(val)}
+                      allowCustom={false}
+                      options={[
+                        { value: 'TABLERO', label: 'Sub-Tablero / Panel' },
+                        { value: 'CCM', label: 'Centro de Control (CCM)' },
+                        { value: 'TRANSFER', label: 'Transferencia Secundaria' }
+                      ]}
+                      inputClassName="min-h-[34px] text-xs font-bold"
+                    />
                     <input
                       type="text"
                       value={newSalidaNombre}
@@ -1661,24 +1661,25 @@ export default function TransferComponent({
                 <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
                   Tipo de Fuente
                 </label>
-                <select
+                <CustomCombobox
                   value={newSourceTipo}
-                  onChange={(e) => {
-                    const t = e.target.value;
+                  onChange={(t) => {
                     setNewSourceTipo(t);
                     if (t === 'GENERADOR') setNewSourceNombre(`Generador Emergencia ${projectElements.filter(el => el.tipoElemento === 'GENERADOR').length + 1}`);
                     else if (t === 'TRANSFORMADOR') setNewSourceNombre(`Transformador Principal ${projectElements.filter(el => el.tipoElemento === 'TRANSFORMADOR').length + 1}`);
                     else if (t === 'SUBESTACION') setNewSourceNombre(`Subestación ${projectElements.filter(el => el.tipoElemento === 'SUBESTACION').length + 1}`);
                     else if (t === 'PUNTO_SUMINISTRO' || t === 'PUNTO_MEDICION') setNewSourceNombre('Punto de Suministro CORPOELEC');
                   }}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-slate-100 font-bold focus:outline-none focus:border-amber-500 cursor-pointer"
-                >
-                  <option value="TRANSFORMADOR">Transformador</option>
-                  <option value="GENERADOR">Generador / Planta Eléctrica</option>
-                  <option value="SUBESTACION">Subestación / Celda MT</option>
-                  <option value="PUNTO_SUMINISTRO">Punto de Suministro / Acometida</option>
-                  <option value="TABLERO">Tablero de Distribución</option>
-                </select>
+                  allowCustom={false}
+                  options={[
+                    { value: 'TRANSFORMADOR', label: 'Transformador' },
+                    { value: 'GENERADOR', label: 'Generador / Planta Eléctrica' },
+                    { value: 'SUBESTACION', label: 'Subestación / Celda MT' },
+                    { value: 'PUNTO_SUMINISTRO', label: 'Punto de Suministro / Acometida' },
+                    { value: 'TABLERO', label: 'Tablero de Distribución' }
+                  ]}
+                  inputClassName="font-bold"
+                />
               </div>
 
               <div>

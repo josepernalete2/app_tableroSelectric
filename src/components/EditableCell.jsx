@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef, useId, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { getCustomOptions, saveCustomOption } from '../utils/customPresets';
+import CustomCombobox from './CustomCombobox';
 
 /**
  * Celda reutilizable interactiva con soporte de edición "Tap-to-Edit",
@@ -19,8 +20,6 @@ export const EditableCell = ({
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState(value);
   const inputRef = useRef(null);
-  const uniqueId = useId();
-  const datalistId = `dl-${uniqueId.replace(/:/g, '')}`;
 
   // Sincronizar valor local cuando cambie la propiedad externa
   useEffect(() => {
@@ -112,27 +111,15 @@ export const EditableCell = ({
 
     return (
       <div className="relative w-full">
-        <input
-          ref={inputRef}
-          type="text"
-          list={combinedOptions.length > 0 ? datalistId : undefined}
+        <CustomCombobox
           value={editValue}
-          onChange={(e) => setEditValue(e.target.value)}
-          onBlur={handleBlur}
-          onKeyDown={handleKeyDown}
+          onChange={(val) => setEditValue(val)}
+          onCommit={(val) => handleCommit(val)}
+          category={category || 'editable_cell'}
+          defaultOptions={combinedOptions}
           placeholder={placeholder}
-          autoComplete="off"
-          className={`w-full px-1.5 py-0.5 text-xs text-slate-900 bg-amber-50 dark:bg-slate-800 dark:text-slate-100 border border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-500 rounded h-7 font-sans ${inputClassName}`}
+          inputClassName={`min-h-[28px] h-7 px-1.5 py-0.5 text-xs rounded ${inputClassName}`}
         />
-        {combinedOptions.length > 0 && (
-          <datalist id={datalistId}>
-            {combinedOptions.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
-              </option>
-            ))}
-          </datalist>
-        )}
       </div>
     );
   }

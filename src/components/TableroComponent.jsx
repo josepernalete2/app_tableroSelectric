@@ -39,6 +39,7 @@ const SafeImage = ({ blob, src, alt, className, style }) => {
 import ModalEdicionCircuito from './ModalEdicionCircuito';
 import SelectorAlimentadorJerarquico from './SelectorAlimentadorJerarquico';
 import DualPhotoUploader from './DualPhotoUploader';
+import CustomCombobox from './CustomCombobox';
 import { 
   AMP_OPTIONS, 
   COND_OPTIONS, 
@@ -320,14 +321,15 @@ export const TableroComponent = ({ tableroData, onUpdateTablero, readOnly }) => 
   // Normalize circuits: ensure all poles from 1 to maxPoles are represented exactly once
   const maxPoles = React.useMemo(() => {
     const raw = tableroData?.maxPoles ?? tableroData?.datosTecnicos?.maxPoles;
+    if (raw === '' || raw === null || raw === undefined) return 0;
     const parsed = parseInt(raw, 10);
-    return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 120) : 30;
+    return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 120) : 0;
   }, [tableroData?.maxPoles, tableroData?.datosTecnicos?.maxPoles]);
   const circuits = React.useMemo(() => tableroData?.circuits || [], [tableroData?.circuits]);
-  const [polesInput, setPolesInput] = useState(() => String(maxPoles));
+  const [polesInput, setPolesInput] = useState(() => (maxPoles > 0 ? String(maxPoles) : ''));
 
   useEffect(() => {
-    setPolesInput(String(maxPoles));
+    setPolesInput(maxPoles > 0 ? String(maxPoles) : '');
   }, [maxPoles, tableroData?.id]);
 
   const isCircuitOccupiedForResize = (c) => {
@@ -423,7 +425,7 @@ export const TableroComponent = ({ tableroData, onUpdateTablero, readOnly }) => 
     ? 'Empotrar / Embutir'
     : ((tipo === 'autosoportado' || String(tipo || '').toLowerCase().includes('autosoportado'))
       ? 'Autosoportado (Gabinete de Piso / Switchgear)'
-      : 'Superficial');
+      : (tipo === 'superficial' ? 'Superficial' : ''));
 
   const montaje = tableroData.montaje !== undefined
     ? tableroData.montaje
@@ -433,19 +435,19 @@ export const TableroComponent = ({ tableroData, onUpdateTablero, readOnly }) => 
     ? tableroData.capacidadPolos
     : (tableroData.datosTecnicos?.capacidadPolos !== undefined
       ? tableroData.datosTecnicos.capacidadPolos
-      : (tableroData.fases === 1 ? 'Monopolar (1F)' : (tableroData.fases === 2 ? 'Bipolar (2F)' : 'Tripolar (3F)')));
+      : (tableroData.fases === 1 ? 'Monopolar (1F)' : (tableroData.fases === 2 ? 'Bipolar (2F)' : (tableroData.fases === 3 ? 'Tripolar (3F)' : ''))));
 
   const usoElectrico = tableroData.usoElectrico !== undefined
     ? tableroData.usoElectrico
     : (tableroData.funcionPrincipal !== undefined
       ? tableroData.funcionPrincipal
-      : (tableroData.datosTecnicos?.usoElectrico !== undefined ? tableroData.datosTecnicos.usoElectrico : 'TG (Tablero General)'));
+      : (tableroData.datosTecnicos?.usoElectrico !== undefined ? tableroData.datosTecnicos.usoElectrico : ''));
 
   const nivelHermeticidad = tableroData.nivelHermeticidad !== undefined
     ? tableroData.nivelHermeticidad
     : (tableroData.nemaIp !== undefined
       ? tableroData.nemaIp
-      : (tableroData.datosTecnicos?.nivelHermeticidad !== undefined ? tableroData.datosTecnicos.nivelHermeticidad : 'Uso Interior Seco (NEMA 1 / IP20)'));
+      : (tableroData.datosTecnicos?.nivelHermeticidad !== undefined ? tableroData.datosTecnicos.nivelHermeticidad : ''));
 
   // Update multiple fields atomically to avoid stale-closure overwrites
   const updateFields = (updates = {}) => {
@@ -469,15 +471,18 @@ export const TableroComponent = ({ tableroData, onUpdateTablero, readOnly }) => 
 
   const commitPolesInput = (rawOverride = null) => {
     const raw = String(rawOverride !== null ? rawOverride : (polesInput || '')).trim();
+    if (!raw) {
+      return;
+    }
     const parsed = parseInt(raw, 10);
-    if (!raw || Number.isNaN(parsed) || parsed < 1) {
-      setPolesInput(String(maxPoles));
+    if (Number.isNaN(parsed) || parsed < 1) {
+      setPolesInput(maxPoles > 0 ? String(maxPoles) : '');
       return;
     }
     const clamped = Math.max(1, Math.min(120, parsed));
     if (clamped < maxOccupiedRealPole) {
       customAlert(`No se puede reducir la capacidad a ${clamped} polos porque hay circuitos ocupando posiciones hasta el polo ${maxOccupiedRealPole}.`);
-      setPolesInput(String(maxPoles));
+      setPolesInput(maxPoles > 0 ? String(maxPoles) : '');
       return;
     }
     setPolesInput(String(clamped));
@@ -1417,227 +1422,181 @@ export const TableroComponent = ({ tableroData, onUpdateTablero, readOnly }) => 
               FICHA TÉCNICA
             </td>
             <td colSpan={6} className="p-3 print:p-1.5 font-medium">
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 print:grid-cols-3 gap-3 print:gap-1.5 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 print:grid-cols-3 print:gap-1.5 text-xs w-full">
                 
                 {/* 1. Uso Eléctrico (Escritura Libre con Sugerencias) */}
-                <div className="tablero-ficha-card flex flex-col gap-1 print:gap-0.5 bg-slate-950/60 p-2 print:py-1 print:px-1.5 rounded-lg border border-slate-800">
+                <div className="tablero-ficha-card min-w-0 flex flex-col gap-1.5 print:gap-0.5 bg-slate-950/60 p-3 print:py-1 print:px-1.5 rounded-lg border border-slate-800">
                   <span className="tablero-ficha-label text-[10px] print:text-[8.5px] text-amber-400 uppercase font-bold tracking-wider leading-tight">Uso Eléctrico:</span>
-                  <input
-                    type="text"
-                    list="tablero-uso-electrico-list"
-                    value={usoElectrico}
-                    disabled={effectivelyReadOnly}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      updateFields({
-                        usoElectrico: val,
-                        funcionPrincipal: val,
-                        'datosTecnicos.usoElectrico': val
-                      });
-                    }}
-                    onBlur={(e) => {
-                      const v = e.target.value?.trim();
-                      if (v) saveCustomOption('tablero_uso_electrico', v, TABLERO_USO_ELECTRICO);
-                    }}
-                    placeholder="Ej: TG (Tablero General)"
-                    className="no-print bg-slate-900 text-slate-100 font-semibold border border-slate-700 rounded px-2 py-1 text-[11px] focus:outline-none focus:border-amber-500 w-full disabled:opacity-60 disabled:cursor-not-allowed"
-                  />
-                  <datalist id="tablero-uso-electrico-list">
-                    {getCustomOptions('tablero_uso_electrico', TABLERO_USO_ELECTRICO).map(opt => (
-                      <option key={opt} value={opt} />
-                    ))}
-                  </datalist>
+                  <div className="no-print">
+                    <CustomCombobox
+                      value={usoElectrico}
+                      disabled={effectivelyReadOnly}
+                      category="tablero_uso_electrico"
+                      defaultOptions={TABLERO_USO_ELECTRICO}
+                      placeholder="Seleccionar o escribir..."
+                      onChange={(val) => {
+                        updateFields({
+                          usoElectrico: val,
+                          funcionPrincipal: val,
+                          'datosTecnicos.usoElectrico': val
+                        });
+                      }}
+                    />
+                  </div>
                   <div className="hidden print:block text-[9.5px] font-bold text-slate-950 leading-tight break-words">
                     {usoElectrico || '—'}
                   </div>
                 </div>
 
                 {/* 2. Capacidad / Alimentación (Escritura Libre con Sugerencias) */}
-                <div className="tablero-ficha-card flex flex-col gap-1 print:gap-0.5 bg-slate-950/60 p-2 print:py-1 print:px-1.5 rounded-lg border border-slate-800">
+                <div className="tablero-ficha-card min-w-0 flex flex-col gap-1.5 print:gap-0.5 bg-slate-950/60 p-3 print:py-1 print:px-1.5 rounded-lg border border-slate-800">
                   <span className="tablero-ficha-label text-[10px] print:text-[8.5px] text-amber-400 uppercase font-bold tracking-wider leading-tight">Capacidad (Alimentación):</span>
-                  <input
-                    type="text"
-                    list="tablero-capacidad-polos-list"
-                    value={capacidadPolos}
-                    disabled={effectivelyReadOnly}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      const lower = val.toLowerCase();
-                      let f = tableroData.fases || 3;
-                      if (lower.includes('1f') || lower.includes('monopolar')) f = 1;
-                      else if (lower.includes('2f') || lower.includes('bipolar')) f = 2;
-                      else if (lower.includes('3f') || lower.includes('tripolar')) f = 3;
-                      updateFields({
-                        capacidadPolos: val,
-                        fases: f,
-                        'datosTecnicos.capacidadPolos': val,
-                        'datosTecnicos.fases': f
-                      });
-                    }}
-                    onBlur={(e) => {
-                      const v = e.target.value?.trim();
-                      if (v) saveCustomOption('tablero_capacidad_polos', v, TABLERO_CAPACIDADES_POLOS);
-                    }}
-                    placeholder="Ej: Tripolar (3F)"
-                    className="no-print bg-slate-900 text-slate-100 font-semibold border border-slate-700 rounded px-2 py-1 text-[11px] focus:outline-none focus:border-amber-500 w-full disabled:opacity-60 disabled:cursor-not-allowed"
-                  />
-                  <datalist id="tablero-capacidad-polos-list">
-                    {getCustomOptions('tablero_capacidad_polos', TABLERO_CAPACIDADES_POLOS).map(opt => (
-                      <option key={opt} value={opt} />
-                    ))}
-                  </datalist>
+                  <div className="no-print">
+                    <CustomCombobox
+                      value={capacidadPolos}
+                      disabled={effectivelyReadOnly}
+                      category="tablero_capacidad_polos"
+                      defaultOptions={TABLERO_CAPACIDADES_POLOS}
+                      placeholder="Seleccionar o escribir..."
+                      onChange={(val) => {
+                        const lower = String(val || '').toLowerCase();
+                        let f = tableroData.fases || '';
+                        if (lower.includes('1f') || lower.includes('monopolar')) f = 1;
+                        else if (lower.includes('2f') || lower.includes('bipolar')) f = 2;
+                        else if (lower.includes('3f') || lower.includes('tripolar')) f = 3;
+                        updateFields({
+                          capacidadPolos: val,
+                          fases: f,
+                          'datosTecnicos.capacidadPolos': val,
+                          'datosTecnicos.fases': f
+                        });
+                      }}
+                    />
+                  </div>
                   <div className="hidden print:block text-[9.5px] font-bold text-slate-950 leading-tight break-words">
                     {capacidadPolos || '—'}
                   </div>
                 </div>
 
                 {/* 3. Cantidad de Polos (Campo Numérico Editable Libre + Sugerencias) */}
-                <div className="tablero-ficha-card flex flex-col gap-1 print:gap-0.5 bg-slate-950/60 p-2 print:py-1 print:px-1.5 rounded-lg border border-slate-800">
-                  <div className="flex items-center justify-between">
+                <div className="tablero-ficha-card min-w-0 flex flex-col gap-1.5 print:gap-0.5 bg-slate-950/60 p-3 print:py-1 print:px-1.5 rounded-lg border border-slate-800">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="tablero-ficha-label text-[10px] print:text-[8.5px] text-amber-400 uppercase font-bold tracking-wider leading-tight">Cantidad Polos:</span>
-                    <span className="no-print font-mono text-amber-500 font-bold text-[10px]">{maxPoles} P</span>
+                    {maxPoles > 0 && (
+                      <span className="no-print font-mono text-amber-500 font-bold text-[10px] whitespace-nowrap shrink-0">{maxPoles} P</span>
+                    )}
                   </div>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    list="tablero-cantidad-polos-list"
-                    value={polesInput}
-                    disabled={effectivelyReadOnly}
-                    onChange={(e) => {
-                      const raw = e.target.value.replace(/\D/g, '');
-                      setPolesInput(raw);
-                      if (!raw) return;
-                      const parsed = parseInt(raw, 10);
-                      if (!Number.isNaN(parsed) && parsed >= 1 && parsed <= 120 && parsed >= maxOccupiedRealPole) {
-                        updateFields({
-                          maxPoles: parsed,
-                          'datosTecnicos.maxPoles': parsed
-                        });
-                      }
-                    }}
-                    onBlur={() => commitPolesInput()}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        commitPolesInput();
-                        e.currentTarget.blur();
-                      } else if (e.key === 'Escape') {
-                        setPolesInput(String(maxPoles));
-                        e.currentTarget.blur();
-                      }
-                    }}
-                    placeholder="Ej: 3, 20, 30, 42..."
-                    className="no-print bg-slate-900 text-slate-100 font-mono font-bold border border-slate-700 rounded px-2 py-1 text-[11px] focus:outline-none focus:border-amber-500 w-full disabled:opacity-60 disabled:cursor-not-allowed"
-                  />
-                  <datalist id="tablero-cantidad-polos-list">
-                    {Array.from(new Set([3, 4, 6, 8, 12, ...TABLERO_CANTIDAD_POLOS_ESTANDAR, 20, 30, 32, 48, 54, 72, 84]))
-                      .sort((a, b) => a - b)
-                      .map((opt) => (
-                        <option key={opt} value={String(opt)}>{opt} Polos</option>
-                      ))}
-                  </datalist>
+                  <div className="no-print">
+                    <CustomCombobox
+                      value={polesInput}
+                      inputMode="numeric"
+                      disabled={effectivelyReadOnly}
+                      category="tablero_cantidad_polos"
+                      defaultOptions={Array.from(new Set([3, 4, 6, 8, 12, ...TABLERO_CANTIDAD_POLOS_ESTANDAR, 20, 30, 32, 48, 54, 72, 84])).sort((a, b) => a - b).map(String)}
+                      placeholder="Ej: 20, 30, 42..."
+                      onChange={(val) => {
+                        const raw = String(val || '').replace(/\D/g, '');
+                        setPolesInput(raw);
+                        if (!raw) {
+                          if (maxOccupiedRealPole === 0) {
+                            updateFields({
+                              maxPoles: '',
+                              'datosTecnicos.maxPoles': ''
+                            });
+                          }
+                          return;
+                        }
+                        const parsed = parseInt(raw, 10);
+                        if (!Number.isNaN(parsed) && parsed >= 1 && parsed <= 120 && parsed >= maxOccupiedRealPole) {
+                          updateFields({
+                            maxPoles: parsed,
+                            'datosTecnicos.maxPoles': parsed
+                          });
+                        }
+                      }}
+                      onCommit={() => commitPolesInput()}
+                    />
+                  </div>
                   <div className="hidden print:block text-[9.5px] font-bold font-mono text-slate-950 leading-tight">
-                    {maxPoles} Polos ({maxPoles} P)
+                    {maxPoles > 0 ? `${maxPoles} Polos (${maxPoles} P)` : '—'}
                   </div>
                 </div>
 
                 {/* 4. Montaje y Accesibilidad (Escritura Libre con Sugerencias) */}
-                <div className="tablero-ficha-card flex flex-col gap-1 print:gap-0.5 bg-slate-950/60 p-2 print:py-1 print:px-1.5 rounded-lg border border-slate-800">
+                <div className="tablero-ficha-card min-w-0 flex flex-col gap-1.5 print:gap-0.5 bg-slate-950/60 p-3 print:py-1 print:px-1.5 rounded-lg border border-slate-800">
                   <span className="tablero-ficha-label text-[10px] print:text-[8.5px] text-amber-400 uppercase font-bold tracking-wider leading-tight">Montaje:</span>
-                  <input
-                    type="text"
-                    list="tablero-montaje-list"
-                    value={montaje}
-                    disabled={effectivelyReadOnly}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      let t = 'superficial';
-                      if (val.toLowerCase().includes('empotrar') || val.toLowerCase().includes('embutir')) t = 'empotrado';
-                      else if (val.toLowerCase().includes('autosoportado')) t = 'autosoportado';
-                      updateFields({
-                        montaje: val,
-                        tipo: t,
-                        'datosTecnicos.montaje': val,
-                        'datosTecnicos.tipo': t
-                      });
-                    }}
-                    onBlur={(e) => {
-                      const v = e.target.value?.trim();
-                      if (v) saveCustomOption('tablero_montaje', v, TABLERO_MONTAJE_OPCIONES);
-                    }}
-                    placeholder="Ej: Superficial"
-                    className="no-print bg-slate-900 text-slate-100 font-semibold border border-slate-700 rounded px-2 py-1 text-[11px] focus:outline-none focus:border-amber-500 w-full disabled:opacity-60 disabled:cursor-not-allowed"
-                  />
-                  <datalist id="tablero-montaje-list">
-                    {getCustomOptions('tablero_montaje', TABLERO_MONTAJE_OPCIONES).map(opt => (
-                      <option key={opt} value={opt} />
-                    ))}
-                  </datalist>
+                  <div className="no-print">
+                    <CustomCombobox
+                      value={montaje}
+                      disabled={effectivelyReadOnly}
+                      category="tablero_montaje"
+                      defaultOptions={TABLERO_MONTAJE_OPCIONES}
+                      placeholder="Seleccionar o escribir..."
+                      onChange={(val) => {
+                        const lower = String(val || '').toLowerCase();
+                        let t = '';
+                        if (lower.includes('empotrar') || lower.includes('embutir') || lower.includes('empotrado')) t = 'empotrado';
+                        else if (lower.includes('autosoportado')) t = 'autosoportado';
+                        else if (lower) t = 'superficial';
+                        updateFields({
+                          montaje: val,
+                          tipo: t,
+                          'datosTecnicos.montaje': val,
+                          'datosTecnicos.tipo': t
+                        });
+                      }}
+                    />
+                  </div>
                   <div className="hidden print:block text-[9.5px] font-bold text-slate-950 leading-tight break-words">
                     {montaje || '—'}
                   </div>
                 </div>
 
                 {/* 5. Nivel de Hermeticidad (Escritura Libre con Sugerencias) */}
-                <div className="tablero-ficha-card flex flex-col gap-1 print:gap-0.5 bg-slate-950/60 p-2 print:py-1 print:px-1.5 rounded-lg border border-slate-800">
+                <div className="tablero-ficha-card min-w-0 flex flex-col gap-1.5 print:gap-0.5 bg-slate-950/60 p-3 print:py-1 print:px-1.5 rounded-lg border border-slate-800">
                   <span className="tablero-ficha-label text-[10px] print:text-[8.5px] text-amber-400 uppercase font-bold tracking-wider leading-tight">Hermeticidad:</span>
-                  <input
-                    type="text"
-                    list="tablero-hermeticidad-list"
-                    value={nivelHermeticidad}
-                    disabled={effectivelyReadOnly}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      updateFields({
-                        nivelHermeticidad: val,
-                        nemaIp: val,
-                        'datosTecnicos.nivelHermeticidad': val
-                      });
-                    }}
-                    onBlur={(e) => {
-                      const v = e.target.value?.trim();
-                      if (v) saveCustomOption('tablero_hermeticidad', v, TABLERO_HERMETICIDAD_NEMA_IP);
-                    }}
-                    placeholder="Ej: NEMA 1 / IP20"
-                    className="no-print bg-slate-900 text-slate-100 font-semibold border border-slate-700 rounded px-2 py-1 text-[11px] focus:outline-none focus:border-amber-500 w-full disabled:opacity-60 disabled:cursor-not-allowed"
-                  />
-                  <datalist id="tablero-hermeticidad-list">
-                    {getCustomOptions('tablero_hermeticidad', TABLERO_HERMETICIDAD_NEMA_IP).map(opt => (
-                      <option key={opt} value={opt} />
-                    ))}
-                  </datalist>
+                  <div className="no-print">
+                    <CustomCombobox
+                      value={nivelHermeticidad}
+                      disabled={effectivelyReadOnly}
+                      category="tablero_hermeticidad"
+                      defaultOptions={TABLERO_HERMETICIDAD_NEMA_IP}
+                      placeholder="Seleccionar o escribir..."
+                      onChange={(val) => {
+                        updateFields({
+                          nivelHermeticidad: val,
+                          nemaIp: val,
+                          'datosTecnicos.nivelHermeticidad': val
+                        });
+                      }}
+                    />
+                  </div>
                   <div className="hidden print:block text-[9.5px] font-bold text-slate-950 leading-tight break-words">
                     {nivelHermeticidad || '—'}
                   </div>
                 </div>
 
                 {/* 6. Tensión Nominal (COVENIN 159:1997) */}
-                <div className="tablero-ficha-card flex flex-col gap-1 print:gap-0.5 bg-slate-950/60 p-2 print:py-1 print:px-1.5 rounded-lg border border-slate-800">
+                <div className="tablero-ficha-card min-w-0 flex flex-col gap-1.5 print:gap-0.5 bg-slate-950/60 p-3 print:py-1 print:px-1.5 rounded-lg border border-slate-800">
                   <span className="tablero-ficha-label text-[10px] print:text-[8.5px] text-amber-400 uppercase font-bold tracking-wider leading-tight">Tensión (COVENIN):</span>
-                  <input
-                    type="text"
-                    list="covenin-voltajes-tablero"
-                    value={tensionActual}
-                    disabled={effectivelyReadOnly}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      updateFields({
-                        tension: val,
-                        'datosTecnicos.tensionNominal': val
-                      });
-                    }}
-                    onBlur={() => {
-                      if (tableroData.tension) {
-                        saveCustomOption('tensiones_bt', tableroData.tension, TENSIONES_COVENIN_159_BT);
-                        saveCustomOption('tensiones_todas', tableroData.tension);
-                      }
-                    }}
-                    placeholder="Ej: 208Y/120 V"
-                    className="no-print bg-slate-900 text-slate-100 font-bold border border-slate-700 rounded px-2 py-1 text-[11px] focus:outline-none focus:border-amber-500 font-mono w-full disabled:opacity-60 disabled:cursor-not-allowed"
-                  />
-                  <datalist id="covenin-voltajes-tablero">
-                    {getCustomOptions('tensiones_bt', TENSIONES_COVENIN_159_BT).map(v => <option key={v} value={v}>{v}</option>)}
-                  </datalist>
+                  <div className="no-print">
+                    <CustomCombobox
+                      value={tensionActual}
+                      disabled={effectivelyReadOnly}
+                      category="tensiones_bt"
+                      defaultOptions={TENSIONES_COVENIN_159_BT}
+                      placeholder="Seleccionar o escribir..."
+                      onChange={(val) => {
+                        updateFields({
+                          tension: val,
+                          'datosTecnicos.tensionNominal': val
+                        });
+                      }}
+                      onCommit={(val) => {
+                        if (val) saveCustomOption('tensiones_todas', val);
+                      }}
+                    />
+                  </div>
                   <div className="hidden print:block text-[9.5px] font-bold font-mono text-slate-950 leading-tight break-words">
                     {tensionActual || '—'}
                   </div>
@@ -1953,7 +1912,13 @@ export const TableroComponent = ({ tableroData, onUpdateTablero, readOnly }) => 
             </tr>
           </thead>
           <tbody>
-            {tableRowsLayout.map(({ oddPole, evenPole, hasEvenPole, cLeft, cRight, renderLeft, rowSpanLeft, renderRight, rowSpanRight }, rowIndex) => {
+            {tableRowsLayout.length === 0 ? (
+              <tr>
+                <td colSpan={14} className="p-6 text-center text-xs text-slate-400 bg-slate-950/40 font-sans">
+                  Selecciona la cantidad de polos en la <strong className="text-amber-400">Ficha Técnica</strong> para generar la matriz de circuitos.
+                </td>
+              </tr>
+            ) : tableRowsLayout.map(({ oddPole, evenPole, hasEvenPole, cLeft, cRight, renderLeft, rowSpanLeft, renderRight, rowSpanRight }, rowIndex) => {
               return (
                 <tr
                   key={rowIndex}

@@ -6,6 +6,7 @@ import io from 'socket.io-client';
 import { API_BASE_URL } from '../utils/api';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { getStoredTheme, applyTheme, THEME_STORAGE_KEY } from '../utils/theme';
+import CustomCombobox from './CustomCombobox';
 import { 
   Briefcase, 
   TrendingUp, 
@@ -809,15 +810,17 @@ export const SidebarLayout = () => {
                     <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1">
                       Rol del Usuario
                     </label>
-                    <select
+                    <CustomCombobox
                       value={newUserRole}
-                      onChange={(e) => setNewUserRole(e.target.value)}
-                      className="w-full px-3 py-2 bg-white text-slate-900 border border-slate-700 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 rounded-lg text-xs focus:outline-none h-9 font-semibold"
-                    >
-                      <option value="WORKER" className="text-black bg-white">👷 INSPECTOR / TRABAJADOR</option>
-                      <option value="ADMIN" className="text-black bg-white">👑 ADMINISTRADOR</option>
-                      <option value="CLIENT" className="text-black bg-white">🏢 CLIENTE (EMPRESA)</option>
-                    </select>
+                      onChange={(val) => setNewUserRole(val)}
+                      allowCustom={false}
+                      options={[
+                        { value: 'WORKER', label: '👷 INSPECTOR / TRABAJADOR' },
+                        { value: 'ADMIN', label: '👑 ADMINISTRADOR' },
+                        { value: 'CLIENT', label: '🏢 CLIENTE (EMPRESA)' }
+                      ]}
+                      inputClassName="min-h-[36px] font-semibold font-sans"
+                    />
                   </div>
 
                   {newUserRole === 'CLIENT' && (
@@ -825,16 +828,17 @@ export const SidebarLayout = () => {
                       <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1">
                         Empresa Asociada
                       </label>
-                      <select
+                      <CustomCombobox
                         value={newUserCompanyId}
-                        onChange={(e) => setNewUserCompanyId(e.target.value)}
-                        className="w-full px-3 py-2 bg-white text-slate-900 border border-slate-700 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 rounded-lg text-xs focus:outline-none h-9 font-semibold"
-                      >
-                        <option value="" className="text-black">-- Seleccionar Empresa --</option>
-                        {companies.map((c) => (
-                          <option key={c.id} value={c.id} className="text-black">{c.nombre}</option>
-                        ))}
-                      </select>
+                        onChange={(val) => setNewUserCompanyId(val)}
+                        allowCustom={false}
+                        options={[
+                          { value: '', label: '-- Seleccionar Empresa --' },
+                          ...companies.map((c) => ({ value: c.id, label: c.nombre }))
+                        ]}
+                        placeholder="-- Seleccionar Empresa --"
+                        inputClassName="min-h-[36px] font-semibold font-sans"
+                      />
                     </div>
                   )}
 
@@ -916,28 +920,33 @@ export const SidebarLayout = () => {
                                   <label className="block text-[9px] font-bold text-slate-400 uppercase tracking-wide mb-1">
                                     Rol Asignado
                                   </label>
-                                  <select
+                                  <CustomCombobox
                                     value={editingRole}
                                     disabled={isSelf}
-                                    onChange={(e) => setEditingRole(e.target.value)}
-                                    className="w-full px-2 py-1.5 bg-white text-slate-900 border border-slate-700 rounded-lg text-xs font-semibold"
-                                  >
-                                    <option value="WORKER" className="text-black">INSPECTOR</option>
-                                    <option value="ADMIN" className="text-black">ADMIN</option>
-                                    <option value="CLIENT" className="text-black">CLIENTE</option>
-                                  </select>
+                                    onChange={(val) => setEditingRole(val)}
+                                    allowCustom={false}
+                                    options={[
+                                      { value: 'WORKER', label: 'INSPECTOR' },
+                                      { value: 'ADMIN', label: 'ADMIN' },
+                                      { value: 'CLIENT', label: 'CLIENTE' }
+                                    ]}
+                                    inputClassName="min-h-[34px] font-semibold font-sans"
+                                  />
 
                                   {editingRole === 'CLIENT' && (
-                                    <select
-                                      value={editingCompanyId}
-                                      onChange={(e) => setEditingCompanyId(e.target.value)}
-                                      className="w-full px-2 py-1.5 bg-white text-slate-900 border border-slate-700 rounded-lg text-xs font-semibold mt-1"
-                                    >
-                                      <option value="" className="text-black">-- Seleccionar --</option>
-                                      {companies.map((c) => (
-                                        <option key={c.id} value={c.id} className="text-black">{c.nombre}</option>
-                                      ))}
-                                    </select>
+                                    <div className="mt-1">
+                                      <CustomCombobox
+                                        value={editingCompanyId}
+                                        onChange={(val) => setEditingCompanyId(val)}
+                                        allowCustom={false}
+                                        options={[
+                                          { value: '', label: '-- Seleccionar --' },
+                                          ...companies.map((c) => ({ value: c.id, label: c.nombre }))
+                                        ]}
+                                        placeholder="-- Seleccionar --"
+                                        inputClassName="min-h-[34px] font-semibold font-sans"
+                                      />
+                                    </div>
                                   )}
                                 </td>
                                 <td className="p-3 align-top text-right">
