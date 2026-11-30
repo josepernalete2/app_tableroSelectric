@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import EditableCell from './EditableCell';
 import EditablePoleCell from './EditablePoleCell';
-import { Plus, Minus, Grid, Columns, Settings, RefreshCw, Zap, Image, ClipboardList, Camera, X, Printer, Pencil, Download, Edit3, Trash2, Loader2, Shield, Layers, Box, Save } from 'lucide-react';
-import useStore, { getElementCode, getSimpleElementCode, assignSimpleHierarchyCodes, cleanElementName } from '../store/useStore';
+import { Plus, Minus, Grid, Columns, Settings, RefreshCw, Zap, Image, ClipboardList, Camera, X, Printer, Pencil, Download, Edit3, Trash2, Loader2, Shield, Layers, Box, Save, ExternalLink } from 'lucide-react';
+import useStore, { getElementCode, getSimpleElementCode, assignSimpleHierarchyCodes, cleanElementName, resolveElementParentDisplay } from '../store/useStore';
 import { useConfirm } from '../context/ConfirmContext';
 import { API_BASE_URL } from '../utils/api';
 import ModalEditarIdElemento from './ModalEditarIdElemento';
@@ -75,6 +76,7 @@ export const TableroComponent = ({ tableroData, onUpdateTablero, readOnly }) => 
     user
   } = useStore();
   const { confirm, alert: customAlert } = useConfirm();
+  const navigate = useNavigate();
   const isAdmin = user?.role === 'ADMIN' || user?.role === 'admin';
   const [isEditIdModalOpen, setIsEditIdModalOpen] = useState(false);
 
@@ -134,6 +136,40 @@ export const TableroComponent = ({ tableroData, onUpdateTablero, readOnly }) => 
   );
 
   const todosElementosCreados = alimentadores;
+
+  // Resolución unificada de "Alimentado Por" (misma lógica bidireccional que ProyectoView.jsx, respetando vaciado explícito)
+  const resolvedParentInfo = React.useMemo(() => {
+    if (!tableroData || tableroData.limpiarAlimentadores) {
+      return { display: '', id: null, obj: null };
+    }
+    const explicitId =
+      tableroData.alimentadoPorId ||
+      tableroData.datosTecnicos?.alimentadoPorId ||
+      tableroData.datosTecnicos?.alimentadorId ||
+      null;
+    const displayFromHelper = resolveElementParentDisplay(tableroData, todosElementosProyecto) || '';
+    const normStr = (s) => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
+    const cleanDisplay = normStr(cleanElementName(displayFromHelper));
+
+    let parentObj = explicitId
+      ? alimentadores.find((el) => String(el.id) === String(explicitId)) || null
+      : null;
+
+    if (!parentObj && cleanDisplay) {
+      parentObj = alimentadores.find((el) => {
+        const elNom = normStr(cleanElementName(el.nombre, el.id, el.codigo));
+        const elCod = normStr(el.codigo || el.simpleCode);
+        return elNom === cleanDisplay || elCod === cleanDisplay || normStr(el.nombre) === normStr(displayFromHelper);
+      }) || null;
+    }
+
+    const finalId = parentObj?.id || explicitId || null;
+    const finalDisplay = parentObj?.nombre
+      ? String(parentObj.nombre).toUpperCase()
+      : (displayFromHelper || tableroData.alimentadoPor || '');
+
+    return { display: finalDisplay, id: finalId, obj: parentObj };
+  }, [tableroData, todosElementosProyecto, alimentadores]);
 
   const renderTipoDestinoBadge = (tipoDestino, tipoElementoDestino) => {
     const t = (tipoElementoDestino || tipoDestino || '').toUpperCase();
@@ -1329,33 +1365,48 @@ export const TableroComponent = ({ tableroData, onUpdateTablero, readOnly }) => 
               Alimentado Por:
             </td>
             <td colSpan={6} className="p-2.5 print:py-1 print:px-2 font-medium">
-              <div className="no-print">
-                <SelectorAlimentadorJerarquico
-                  proyectoId={project?.id}
-                  tableroActualId={tableroData?.id}
-                  elementosList={todosElementosCreados}
-                  value={alimentadoPor}
-                  disabled={effectivelyReadOnly}
-                  multiple={false}
-                  tipoElementoActual="TABLERO"
-                  direccionRelacion="ALIMENTADO_POR"
-                  onChange={(val, selectedObj) => {
-                    const upperVal = val ? val.toUpperCase() : '';
-                    const alimentadorId = selectedObj?.id || null;
-                    updateFields({
-                      alimentadoPor: upperVal,
-                      alimentadoPorId: alimentadorId,
-                      'datosTecnicos.alimentadoPorId': alimentadorId,
-                      'datosTecnicos.alimentadorId': selectedObj?.tipoElemento === 'ALIMENTADOR' ? selectedObj.id : alimentadorId
-                    });
-                    updateTableroAlimentador(project?.id, tableroData.id, alimentadorId);
-                  }}
-                  label=""
-                  placeholder="Seleccionar Subestación, Transformador, Generador, CCM o Acometida..."
-                />
+              <div className="no-print flex flex-wrap items-center gap-2">
+                <div className="flex-1 min-w-[220px]">
+                  <SelectorAlimentadorJerarquico
+                    proyectoId={project?.id}
+                    tableroActualId={tableroData?.id}
+                    elementosList={todosElementosCreados}
+                    value={resolvedParentInfo.display || alimentadoPor}
+                    selectedIds={resolvedParentInfo.id ? [resolvedParentInfo.id] : []}
+                    disabled={effectivelyReadOnly}
+                    multiple={false}
+                    tipoElementoActual="TABLERO"
+                    direccionRelacion="ALIMENTADO_POR"
+                    onChange={(val, selectedObj) => {
+                      const upperVal = val ? val.toUpperCase() : '';
+                      const alimentadorId = selectedObj?.id || null;
+                      updateFields({
+                        alimentadoPor: upperVal,
+                        alimentadoPorId: alimentadorId,
+                        limpiarAlimentadores: !upperVal && !alimentadorId,
+                        'datosTecnicos.alimentadoPorId': alimentadorId,
+                        'datosTecnicos.alimentadorId': selectedObj?.tipoElemento === 'ALIMENTADOR' ? selectedObj.id : alimentadorId
+                      });
+                      updateTableroAlimentador(project?.id, tableroData.id, alimentadorId);
+                    }}
+                    label=""
+                    placeholder="Seleccionar Subestación, Transformador, Generador, CCM o Acometida..."
+                  />
+                </div>
+                {resolvedParentInfo.obj?.id && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/empresa/${tableroData?.empresaId || ''}/tablero/${resolvedParentInfo.obj.id}`)}
+                    className="shrink-0 px-2.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-amber-500/50 text-[11px] font-bold text-amber-400 flex items-center gap-1.5 transition-all cursor-pointer"
+                    title={`Ir a ${resolvedParentInfo.obj.nombre}`}
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Ir al equipo</span>
+                  </button>
+                )}
               </div>
               <div className="hidden print:block font-mono font-bold text-slate-950 text-[10.5px] leading-tight">
-                {alimentadoPor ? String(alimentadoPor).toUpperCase() : '—'}
+                {resolvedParentInfo.display || (alimentadoPor ? String(alimentadoPor).toUpperCase() : '—')}
               </div>
             </td>
           </tr>

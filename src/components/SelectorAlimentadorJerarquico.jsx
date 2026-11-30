@@ -172,6 +172,7 @@ const extractStoreProjectElements = (projId, companyId = null) => {
  */
 export default function SelectorAlimentadorJerarquico({
   value = '',
+  selectedIds = null,
   onChange,
   proyectoId,
   tableroActualId,
@@ -386,9 +387,25 @@ export default function SelectorAlimentadorJerarquico({
     }
   }, [isOpen, isManualMode]);
 
-  // Desglosar y asociar `value` con elementos registrados o asignaciones manuales
+  // Desglosar y asociar `selectedIds` + `value` con elementos registrados o asignaciones manuales
   const selectedItems = useMemo(() => {
-    if (!value) return [];
+    const result = [];
+    const normalizeCmp = (s) => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
+
+    // 1. Prioridad: emparejamiento directo por IDs explícitos (alimentadoPorId / alimentadoresIds)
+    const explicitIdList = Array.isArray(selectedIds)
+      ? selectedIds.filter(Boolean)
+      : (selectedIds ? [selectedIds] : []);
+    explicitIdList.forEach((rawId) => {
+      const targetId = String(rawId).trim();
+      if (!targetId) return;
+      const matchedById = items.find((item) => String(item.id).trim() === targetId);
+      if (matchedById && !result.some((r) => r.id === matchedById.id)) {
+        result.push(matchedById);
+      }
+    });
+
+    if (!value) return result;
 
     let tokens = [];
     if (Array.isArray(value)) {
@@ -397,12 +414,11 @@ export default function SelectorAlimentadorJerarquico({
       tokens = value.split(',').map(s => s.trim()).filter(Boolean);
     }
 
-    const result = [];
     const IGNORED_PLACEHOLDERS = new Set(['NO DEFINIDO', 'NO DEFINIDA', 'SIN ALIMENTACIÓN', 'SIN ALIMENTACION', '—', '-']);
 
     tokens.forEach((token) => {
-      const cleanToken = cleanElementName(token).toUpperCase().trim();
-      const rawUpper = token.toUpperCase().trim();
+      const cleanToken = normalizeCmp(cleanElementName(token));
+      const rawUpper = normalizeCmp(token);
 
       if (!rawUpper || IGNORED_PLACEHOLDERS.has(rawUpper) || IGNORED_PLACEHOLDERS.has(cleanToken)) {
         return;
@@ -415,21 +431,25 @@ export default function SelectorAlimentadorJerarquico({
         return;
       }
 
-      // Buscar por ID exacto, código, nombre o coincidencia normalizada
+      // Buscar por ID exacto, código corto (codigo/simpleCode) o nombre normalizado
       const found = items.find((item) => {
-        const itemNombre = (item.nombre || '').toUpperCase().trim();
-        const itemCodigo = (item.codigo || '').toUpperCase().trim();
-        const itemId = String(item.id).toUpperCase().trim();
+        const itemNombre = normalizeCmp(item.nombre);
+        const itemCodigo = normalizeCmp(item.codigo);
+        const itemSimple = normalizeCmp(item.simpleCode);
+        const itemId = normalizeCmp(item.id);
 
         return (
-          itemId === rawUpper ||
-          itemCodigo === rawUpper ||
-          itemNombre === rawUpper ||
-          itemNombre === cleanToken ||
-          `${itemNombre} (ID: ${itemCodigo})` === rawUpper ||
-          `${itemNombre} (ID: ${itemId})` === rawUpper ||
-          `${itemNombre} (${itemCodigo})` === rawUpper ||
-          cleanToken === itemNombre
+          (itemId && itemId === rawUpper) ||
+          (itemCodigo && (itemCodigo === rawUpper || itemCodigo === cleanToken)) ||
+          (itemSimple && (itemSimple === rawUpper || itemSimple === cleanToken)) ||
+          (itemNombre && (
+            itemNombre === rawUpper ||
+            itemNombre === cleanToken ||
+            `${itemNombre} (ID: ${itemCodigo})` === rawUpper ||
+            `${itemNombre} (ID: ${itemId})` === rawUpper ||
+            `${itemNombre} (${itemCodigo})` === rawUpper ||
+            `${itemNombre} (${itemSimple})` === rawUpper
+          ))
         );
       });
 
@@ -437,7 +457,7 @@ export default function SelectorAlimentadorJerarquico({
         if (!result.some(r => r.id === found.id)) {
           result.push(found);
         }
-      } else if (token) {
+      } else if (token && result.length === 0) {
         // Elemento manual / personalizado no registrado en base de datos
         result.push({
           id: `manual_${token.replace(/\s+/g, '_')}`,
@@ -453,7 +473,7 @@ export default function SelectorAlimentadorJerarquico({
     });
 
     return result;
-  }, [value, items]);
+  }, [value, selectedIds, items]);
 
   // Filtrado reactivo de búsqueda
   const filteredItems = useMemo(() => {
