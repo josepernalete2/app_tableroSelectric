@@ -37,6 +37,8 @@ export default function PuntoMedicionComponent({ puntoData, onUpdate, readOnly, 
   const { companies, crearElementoProvisional, showToast } = useStore();
   const { confirm: customConfirm } = useConfirm();
   const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const lastHydratedIdRef = useRef(puntoData?.id || null);
   const effectivelyReadOnly = Boolean(readOnly || !isEditing);
 
   const [localData, setLocalData] = useState(puntoData || {});
@@ -44,10 +46,12 @@ export default function PuntoMedicionComponent({ puntoData, onUpdate, readOnly, 
   const [previewElement, setPreviewElement] = useState(null);
 
   useEffect(() => {
-    if (puntoData) {
-      setLocalData(puntoData);
-    }
-  }, [puntoData]);
+    if (!puntoData) return;
+    const idChanged = puntoData.id !== lastHydratedIdRef.current;
+    if (!idChanged && (isEditing || isSaving)) return;
+    lastHydratedIdRef.current = puntoData.id;
+    setLocalData(puntoData);
+  }, [puntoData, isEditing, isSaving]);
 
   const resolvedElementosCreados = useMemo(() => {
     if (Array.isArray(elementosCreados) && elementosCreados.length > 0) {
@@ -214,8 +218,9 @@ export default function PuntoMedicionComponent({ puntoData, onUpdate, readOnly, 
     setIsEditing(true);
   };
 
-  const handleSave = () => {
-    if (readOnly) return;
+  const handleSave = async () => {
+    if (readOnly || isSaving) return;
+    setIsSaving(true);
     const resolvedUbicacion =
       localData?.ubicacion ||
       localData?.puntoConexionPCC ||
@@ -272,11 +277,27 @@ export default function PuntoMedicionComponent({ puntoData, onUpdate, readOnly, 
       }
     };
 
-    if (onUpdate) {
-      onUpdate(payloadToSave);
+    try {
+      if (onUpdate) {
+        const res = await Promise.resolve(onUpdate(payloadToSave));
+        const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+        if (res && (res.ok === false || res.success === false)) {
+          showToast?.(res.error || 'Error al guardar en el servidor. Tus datos se conservan en pantalla.', 'error');
+          return;
+        }
+        showToast?.(
+          isOnline
+            ? 'Información del Punto de Suministro guardada en el servidor.'
+            : 'Guardado localmente (pendiente de sincronizar).',
+          isOnline ? 'success' : 'info'
+        );
+      }
+      setIsEditing(false);
+    } catch (err) {
+      showToast?.(err?.message || 'Error al guardar el Punto de Suministro. Tus datos se conservan en pantalla.', 'error');
+    } finally {
+      setIsSaving(false);
     }
-    setIsEditing(false);
-    showToast?.('Información del Punto de Suministro guardada por completo.', 'success');
   };
 
   const handleLimpiarFormulario = async () => {

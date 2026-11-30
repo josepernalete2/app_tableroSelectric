@@ -430,6 +430,23 @@ export const crearElementoUnifilar = async (req, res, next) => {
         }
       }
 
+      const existingDtForUpdate =
+        existingElement?.datosTecnicos &&
+        typeof existingElement.datosTecnicos === 'object' &&
+        !Array.isArray(existingElement.datosTecnicos)
+          ? existingElement.datosTecnicos
+          : {};
+      const mergedDatosTecnicos = { ...existingDtForUpdate, ...parsedDatosTecnicos };
+      if (explicitClearParent) {
+        mergedDatosTecnicos.alimentadoPorId = null;
+        mergedDatosTecnicos.alimentadorId = null;
+        mergedDatosTecnicos.alimentadoPor = '';
+      }
+      if (isDeletePhoto) {
+        mergedDatosTecnicos.foto = null;
+        mergedDatosTecnicos.fotoUrl = null;
+      }
+
       const elementoPersistido = await tx.elementoUnifilar.upsert({
         where: { id: finalElementId },
         update: {
@@ -440,7 +457,7 @@ export const crearElementoUnifilar = async (req, res, next) => {
           alimentadoPorId: cleanAlimentadoPorId,
           ...updateFotoData,
           observacionesGenerales: cleanObservaciones,
-          datosTecnicos: parsedDatosTecnicos,
+          datosTecnicos: mergedDatosTecnicos,
           circuitoOrigen: cleanCircuitoOrigen,
           calibreConductor: cleanCalibre,
           breakerAmperaje: safeBreakerAmp,

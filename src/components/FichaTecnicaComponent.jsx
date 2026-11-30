@@ -57,9 +57,12 @@ const SafeImage = ({ blob, src, alt, className, style }) => {
 
 export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly }) {
   const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const lastHydratedIdRef = React.useRef(elementoData?.id || null);
   const [isEditIdModalOpen, setIsEditIdModalOpen] = useState(false);
   const { alert: customAlert, confirm: customConfirm } = useConfirm();
   const user = useStore((state) => state.user);
+  const showToast = useStore((state) => state.showToast);
   const isAdmin = user?.role === 'ADMIN' || user?.role === 'admin';
   const companies = useStore((state) => state.companies || []);
 
@@ -121,21 +124,23 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
   // datosTecnicos JSON
   const [dt, setDt] = useState(elementoData?.datosTecnicos || {});
 
-  // Sincronizar estado cuando cambie elementoData
+  // Sincronizar estado cuando cambie de elemento o cuando no se esté editando/guardando (evita resets por polling)
   useEffect(() => {
-    if (elementoData) {
-      setNombre(elementoData.nombre || '');
-      setUbicacion(elementoData.ubicacion || '');
-      setAlimentadoPor(elementoData.alimentadoPor || '');
-      setAlimentadoPorId(elementoData.alimentadoPorId || elementoData.datosTecnicos?.alimentadoPorId || null);
-      setAlimentaA(elementoData.alimentaA || elementoData.datosTecnicos?.alimentaA || '');
-      setAlimentaAIds(elementoData.alimentaAIds || elementoData.datosTecnicos?.alimentaAIds || []);
-      setObservacionesGenerales(elementoData.observacionesGenerales || '');
-      setFotoBlob(elementoData.fotoBlob || null);
-      setFotoSrc(elementoData.foto || null);
-      setDt(elementoData.datosTecnicos || {});
-    }
-  }, [elementoData]);
+    if (!elementoData) return;
+    const idChanged = elementoData.id !== lastHydratedIdRef.current;
+    if (!idChanged && (isEditing || isSaving)) return;
+    lastHydratedIdRef.current = elementoData.id;
+    setNombre(elementoData.nombre || '');
+    setUbicacion(elementoData.ubicacion || '');
+    setAlimentadoPor(elementoData.alimentadoPor || '');
+    setAlimentadoPorId(elementoData.alimentadoPorId || elementoData.datosTecnicos?.alimentadoPorId || null);
+    setAlimentaA(elementoData.alimentaA || elementoData.datosTecnicos?.alimentaA || '');
+    setAlimentaAIds(elementoData.alimentaAIds || elementoData.datosTecnicos?.alimentaAIds || []);
+    setObservacionesGenerales(elementoData.observacionesGenerales || '');
+    setFotoBlob(elementoData.fotoBlob || null);
+    setFotoSrc(elementoData.foto || null);
+    setDt(elementoData.datosTecnicos || {});
+  }, [elementoData, isEditing, isSaving]);
 
   // Wizard Modal Jerarquía
   const { crearElementoProvisional } = useStore();
@@ -278,25 +283,63 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
     }
   };
 
-  const handleRemovePhoto = () => {
-    if (readOnly) return;
+  const handleDualPhotoUploaded = (file, uploadedUrl) => {
+    setFotoBlob(file || null);
+    setFotoSrc(uploadedUrl || null);
+    if (previewUrl && previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(uploadedUrl || null);
+    const nextDt = { ...dt, foto: uploadedUrl || null, fotoUrl: uploadedUrl || null };
+    setDt(nextDt);
+    onUpdate?.({
+      ...elementoData,
+      nombre,
+      ubicacion,
+      alimentadoPor,
+      alimentadoPorId,
+      alimentaA,
+      alimentaAIds,
+      observacionesGenerales,
+      fotoBlob: null,
+      foto: uploadedUrl || null,
+      fotoUrl: uploadedUrl || null,
+      eliminarFoto: false,
+      datosTecnicos: nextDt
+    });
+  };
+
+  const handleDualPhotoRemoved = () => {
     setFotoBlob(null);
     setFotoSrc(null);
     if (previewUrl && previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(null);
-    if (onUpdate) {
-      onUpdate({
-        ...elementoData,
-        fotoBlob: null,
-        foto: null,
-        eliminarFoto: true
-      });
-    }
+    const nextDt = { ...dt, foto: null, fotoUrl: null };
+    setDt(nextDt);
+    onUpdate?.({
+      ...elementoData,
+      nombre,
+      ubicacion,
+      alimentadoPor,
+      alimentadoPorId,
+      alimentaA,
+      alimentaAIds,
+      observacionesGenerales,
+      fotoBlob: null,
+      foto: null,
+      fotoUrl: null,
+      eliminarFoto: true,
+      datosTecnicos: nextDt
+    });
   };
 
-  const handleSave = (e) => {
-    e.preventDefault();
+  const handleRemovePhoto = () => {
     if (readOnly) return;
+    handleDualPhotoRemoved();
+  };
+
+  const handleSave = async (e) => {
+    e?.preventDefault?.();
+    if (readOnly || isSaving) return;
+    setIsSaving(true);
     let finalDt = { ...dt };
     if (tipoElemento === 'TRANSFORMADOR' && calculosTrafo) {
       finalDt.tipoConexion = calculosTrafo.tipoConexion;
@@ -338,22 +381,40 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
     finalDt.alimentaA = alimentaA ? String(alimentaA).trim().toUpperCase() : '';
     finalDt.alimentaAIds = Array.isArray(alimentaAIds) ? alimentaAIds : [];
     finalDt.alimentadoPorId = tipoElemento === 'GENERADOR' ? null : (alimentadoPorId || null);
-    if (onUpdate) {
-      onUpdate({
-        ...elementoData,
-        nombre,
-        ubicacion,
-        alimentadoPor: tipoElemento === 'GENERADOR' ? 'FUENTE PRIMARIA INDEPENDIENTE' : alimentadoPor,
-        alimentadoPorId: tipoElemento === 'GENERADOR' ? null : (alimentadoPorId || null),
-        alimentaA,
-        alimentaAIds,
-        observacionesGenerales,
-        fotoBlob,
-        foto: fotoSrc,
-        datosTecnicos: finalDt
-      });
+    try {
+      if (onUpdate) {
+        const res = await Promise.resolve(
+          onUpdate({
+            ...elementoData,
+            nombre,
+            ubicacion,
+            alimentadoPor: tipoElemento === 'GENERADOR' ? 'FUENTE PRIMARIA INDEPENDIENTE' : alimentadoPor,
+            alimentadoPorId: tipoElemento === 'GENERADOR' ? null : (alimentadoPorId || null),
+            alimentaA,
+            alimentaAIds,
+            observacionesGenerales,
+            fotoBlob,
+            foto: fotoSrc,
+            fotoUrl: fotoSrc,
+            datosTecnicos: { ...finalDt, foto: fotoSrc, fotoUrl: fotoSrc }
+          })
+        );
+        const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+        if (res && (res.ok === false || res.success === false)) {
+          showToast?.(res.error || 'Error al guardar cambios en el servidor. Tus datos se conservan en pantalla.', 'error');
+          return;
+        }
+        showToast?.(
+          isOnline ? 'Cambios guardados en el servidor' : 'Guardado localmente (pendiente de sincronizar)',
+          isOnline ? 'success' : 'info'
+        );
+      }
+      setIsEditing(false);
+    } catch (err) {
+      showToast?.(err?.message || 'Error al guardar los cambios. Tus datos se conservan en pantalla.', 'error');
+    } finally {
+      setIsSaving(false);
     }
-    setIsEditing(false);
   };
 
   const handleLimpiarFormulario = async () => {
@@ -773,21 +834,17 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
           </div>
 
           {/* Imagen adjunta del tablero (Parte inferior de la plantilla) */}
-          <div className="p-4 bg-slate-900/30 text-center print:bg-white">
-            {fotoBlob || fotoSrc || previewUrl ? (
-              <div className="max-w-md mx-auto rounded-xl overflow-hidden border border-slate-700 shadow-lg print:border-black">
-                <SafeImage blob={fotoBlob} src={previewUrl || fotoSrc} alt="Tablero Eléctrico" className="w-full h-auto max-h-96 object-cover" />
-              </div>
-            ) : (
-              <div className="p-6 border-2 border-dashed border-slate-800 rounded-xl text-center space-y-2 no-print">
-                <Camera className="w-8 h-8 text-slate-600 mx-auto" />
-                <span className="text-xs text-slate-500 font-mono block">Sin fotografía adjunta del panel eléctrico</span>
-                <label className="inline-block px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-bold rounded-lg cursor-pointer transition-colors">
-                  Adjuntar Foto
-                  <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
-                </label>
-              </div>
-            )}
+          <div className="p-4 sm:p-5 bg-slate-900/30 print:bg-white">
+            <DualPhotoUploader
+              fotoBlob={fotoBlob}
+              fotoSrc={fotoSrc}
+              previewUrl={previewUrl}
+              onImageSelected={handleDualPhotoUploaded}
+              onRemove={handleDualPhotoRemoved}
+              readOnly={Boolean(readOnly)}
+              label="Fotografía del Panel / Tablero Eléctrico"
+              sublabel="Cámara en vivo o selección desde galería"
+            />
           </div>
 
         </div>
@@ -1279,47 +1336,9 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
               fotoBlob={fotoBlob}
               fotoSrc={fotoSrc}
               previewUrl={previewUrl}
-              onImageSelected={(file, uploadedUrl) => {
-                setFotoBlob(file);
-                setFotoSrc(uploadedUrl);
-                if (previewUrl && previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
-                setPreviewUrl(uploadedUrl);
-                onUpdate?.({
-                  ...elementoData,
-                  nombre,
-                  ubicacion,
-                  alimentadoPor,
-                  alimentadoPorId,
-                  alimentaA,
-                  alimentaAIds,
-                  observacionesGenerales,
-                  fotoBlob: null,
-                  foto: uploadedUrl,
-                  eliminarFoto: false,
-                  datosTecnicos: dt
-                });
-              }}
-              onRemove={() => {
-                setFotoBlob(null);
-                setFotoSrc(null);
-                if (previewUrl && previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
-                setPreviewUrl(null);
-                onUpdate?.({
-                  ...elementoData,
-                  nombre,
-                  ubicacion,
-                  alimentadoPor,
-                  alimentadoPorId,
-                  alimentaA,
-                  alimentaAIds,
-                  observacionesGenerales,
-                  fotoBlob: null,
-                  foto: null,
-                  eliminarFoto: true,
-                  datosTecnicos: dt
-                });
-              }}
-              readOnly={!isEditing}
+              onImageSelected={handleDualPhotoUploaded}
+              onRemove={handleDualPhotoRemoved}
+              readOnly={Boolean(readOnly)}
               label="Fotografía del Generador y Grupo Electrógeno"
               sublabel="Cámara en vivo o selección desde galería"
             />
@@ -2051,41 +2070,21 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
           </div>
 
           {/* Imagen del Transformador (Parte inferior del cuadro) */}
-          <div className="p-4 bg-slate-900/30 text-center print:bg-white">
-            {fotoBlob || fotoSrc || previewUrl ? (
-              <div className="max-w-md mx-auto rounded-xl overflow-hidden border border-slate-700 shadow-lg print:border-black relative group">
-                <SafeImage 
-                  blob={fotoBlob} 
-                  src={previewUrl || fotoSrc} 
-                  alt="Transformador Eléctrico" 
-                  className="w-full object-cover" 
-                  style={{ maxHeight: `${dt.fotoScale || 280}px` }}
-                />
-                {!readOnly && (
-                  <button
-                    type="button"
-                    onClick={handleRemovePhoto}
-                    className="no-print absolute top-2 right-2 p-1.5 bg-red-600/90 hover:bg-red-500 text-white rounded-xl shadow-lg transition-all cursor-pointer backdrop-blur-xs active:scale-95"
-                    title="Eliminar Fotografía"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="p-6 border-2 border-dashed border-slate-800 rounded-xl text-center space-y-2 no-print">
-                <Camera className="w-8 h-8 text-slate-600 mx-auto" />
-                <span className="text-xs text-slate-500 font-mono block">Sin fotografía adjunta del transformador</span>
-                <label className="inline-block px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-violet-400 text-xs font-bold rounded-lg cursor-pointer transition-colors">
-                  Adjuntar Foto
-                  <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
-                </label>
-              </div>
-            )}
+          <div className="p-4 sm:p-5 bg-slate-900/30 print:bg-white space-y-3">
+            <DualPhotoUploader
+              fotoBlob={fotoBlob}
+              fotoSrc={fotoSrc}
+              previewUrl={previewUrl}
+              onImageSelected={handleDualPhotoUploaded}
+              onRemove={handleDualPhotoRemoved}
+              readOnly={Boolean(readOnly)}
+              label="Fotografía del Transformador"
+              sublabel="Cámara en vivo o selección desde galería"
+            />
 
             {/* Slider de ajuste de tamaño (solo en pantalla si hay imagen) */}
             {(fotoBlob || fotoSrc || previewUrl) && (
-              <div className="no-print mt-3 max-w-xs mx-auto space-y-1.5">
+              <div className="no-print mt-2 max-w-xs mx-auto space-y-1.5">
                 <div className="flex justify-between items-center text-[10px] font-bold text-slate-400 uppercase">
                   <span>Ajustar tamaño en PDF</span>
                   <span className="text-violet-400 font-mono">{dt.fotoScale || 280}px</span>
@@ -2977,41 +2976,21 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
             </div>
 
             {/* SECCIÓN FOTOGRÁFICA */}
-            <div className="pt-4 border-t border-slate-900/60 flex flex-col items-center gap-4">
-              {(fotoBlob || fotoSrc || previewUrl) ? (
-                <div className="relative group rounded-xl overflow-hidden border border-slate-800 shadow-lg max-w-sm">
-                  <SafeImage
-                    blob={fotoBlob}
-                    src={fotoSrc}
-                    alt={nombre}
-                    className="object-contain w-full rounded-xl"
-                    style={{ maxHeight: `${dt.fotoScale || 280}px` }}
-                  />
-                  {!readOnly && (
-                    <button
-                      type="button"
-                      onClick={handleRemovePhoto}
-                      className="no-print absolute top-2 right-2 p-1.5 bg-red-600/90 hover:bg-red-500 text-white rounded-xl shadow-lg transition-all cursor-pointer backdrop-blur-xs active:scale-95"
-                      title="Eliminar Fotografía"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div className="p-6 border-2 border-dashed border-slate-800 rounded-xl text-center space-y-2 no-print">
-                  <Camera className="w-8 h-8 text-slate-600 mx-auto" />
-                  <span className="text-xs text-slate-500 font-mono block">Sin fotografía adjunta del banco de condensadores</span>
-                  <label className="inline-block px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-cyan-400 text-xs font-bold rounded-lg cursor-pointer transition-colors">
-                    Adjuntar Foto
-                    <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
-                  </label>
-                </div>
-              )}
+            <div className="pt-4 border-t border-slate-900/60 space-y-3">
+              <DualPhotoUploader
+                fotoBlob={fotoBlob}
+                fotoSrc={fotoSrc}
+                previewUrl={previewUrl}
+                onImageSelected={handleDualPhotoUploaded}
+                onRemove={handleDualPhotoRemoved}
+                readOnly={Boolean(readOnly)}
+                label="Fotografía del Banco de Condensadores"
+                sublabel="Cámara en vivo o selección desde galería"
+              />
 
               {/* Ajuste de escala fotográfica */}
               {(fotoBlob || fotoSrc || previewUrl) && (
-                <div className="no-print mt-3 max-w-xs mx-auto space-y-1.5">
+                <div className="no-print mt-2 max-w-xs mx-auto space-y-1.5">
                   <div className="flex justify-between items-center text-[10px] font-bold text-slate-400 uppercase">
                     <span>Ajustar tamaño en PDF</span>
                     <span className="text-cyan-400 font-mono">{dt.fotoScale || 280}px</span>
@@ -3218,53 +3197,15 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
           </div>
 
           {/* Fotos / Evidencia */}
-          <div className="p-4 bg-slate-900/60 text-center font-mono print:bg-white print:border-black">
+          <div className="p-4 sm:p-5 bg-slate-900/60 font-mono print:bg-white print:border-black">
             <DualPhotoUploader
               fotoBlob={fotoBlob}
               fotoSrc={fotoSrc}
               previewUrl={previewUrl}
-              onImageSelected={(file, uploadedUrl) => {
-                setFotoBlob(file);
-                setFotoSrc(uploadedUrl);
-                if (previewUrl && previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
-                setPreviewUrl(uploadedUrl);
-                onUpdate?.({
-                  ...elementoData,
-                  nombre,
-                  ubicacion,
-                  alimentadoPor,
-                  alimentadoPorId,
-                  alimentaA,
-                  alimentaAIds,
-                  observacionesGenerales,
-                  fotoBlob: null,
-                  foto: uploadedUrl,
-                  eliminarFoto: false,
-                  datosTecnicos: dt
-                });
-              }}
-              onRemove={() => {
-                setFotoBlob(null);
-                setFotoSrc(null);
-                if (previewUrl && previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
-                setPreviewUrl(null);
-                onUpdate?.({
-                  ...elementoData,
-                  nombre,
-                  ubicacion,
-                  alimentadoPor,
-                  alimentadoPorId,
-                  alimentaA,
-                  alimentaAIds,
-                  observacionesGenerales,
-                  fotoBlob: null,
-                  foto: null,
-                  eliminarFoto: true,
-                  datosTecnicos: dt
-                });
-              }}
-              readOnly={!isEditing}
-              label="Foto del Medidor / Punto de Suministro"
+              onImageSelected={handleDualPhotoUploaded}
+              onRemove={handleDualPhotoRemoved}
+              readOnly={Boolean(readOnly)}
+              label="Fotografía del Equipo / Evidencia"
               sublabel="Cámara en vivo o selección de galería"
             />
           </div>

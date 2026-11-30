@@ -355,17 +355,21 @@ export const procesarSincronizacionBatch = async (req, res, next) => {
           // 2. Validar enum TipoElemento de Prisma mediante cleanTipoElemento
           rawData.tipoElemento = cleanTipoElemento(rawData.tipoElemento);
 
-          // 3. Deserializar y normalizar datosTecnicos (Json obligatorio en PostgreSQL)
-          let dt = {};
+          // 3. Deserializar y hacer merge profundo de datosTecnicos (nunca reemplazo destructivo)
+          const existingDt = (existingRecord?.datosTecnicos && typeof existingRecord.datosTecnicos === 'object' && !Array.isArray(existingRecord.datosTecnicos))
+            ? existingRecord.datosTecnicos
+            : {};
+          let incomingDt = {};
           if (typeof rawData.datosTecnicos === 'string') {
             try {
-              dt = JSON.parse(rawData.datosTecnicos);
+              incomingDt = JSON.parse(rawData.datosTecnicos);
             } catch {
-              dt = {};
+              incomingDt = {};
             }
           } else if (typeof rawData.datosTecnicos === 'object' && rawData.datosTecnicos !== null) {
-            dt = { ...rawData.datosTecnicos };
+            incomingDt = { ...rawData.datosTecnicos };
           }
+          let dt = { ...existingDt, ...incomingDt };
 
           // Rescatar campos legados u obsoletos hacia datosTecnicos
           if (rawData.codigo && !dt.codigo) dt.codigo = rawData.codigo;
@@ -1284,7 +1288,23 @@ export const sincronizarElementoMultipart = async (req, res) => {
     }
 
     if (existingElement) {
-      const updateElementData = { ...elementData };
+      const existingDt =
+        existingElement.datosTecnicos &&
+        typeof existingElement.datosTecnicos === 'object' &&
+        !Array.isArray(existingElement.datosTecnicos)
+          ? existingElement.datosTecnicos
+          : {};
+      const mergedDt = { ...existingDt, ...parsedDatosTecnicos };
+      if (explicitClearParent) {
+        mergedDt.alimentadoPorId = null;
+        mergedDt.alimentadorId = null;
+        mergedDt.alimentadoPor = '';
+      }
+      if (isPhotoRemoval) {
+        mergedDt.foto = null;
+        mergedDt.fotoUrl = null;
+      }
+      const updateElementData = { ...elementData, datosTecnicos: mergedDt };
       if (!isPhotoRemoval && !finalFoto) {
         delete updateElementData.foto;
       }

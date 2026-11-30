@@ -1620,14 +1620,35 @@ const findElementoInStore = (state, elementoId, proyectoId = null) => {
   return localEl || null;
 };
 
+const JSON_MERGE_KEYS = [
+  'datosTecnicos',
+  'estadoEntorno',
+  'obrasCiviles',
+  'equiposPrincipales',
+  'puestaTierra',
+  'edificioControl',
+  'parametrosElectricos',
+  'inspeccionFisica',
+  'seguridadTermografia',
+  'hallazgosCriticos',
+  'datos'
+];
+
 const mergePayloadDeep = (existingPayload = {}, incomingPayload = {}) => {
   const merged = { ...(existingPayload || {}), ...(incomingPayload || {}) };
-  if (existingPayload?.datosTecnicos || incomingPayload?.datosTecnicos) {
-    merged.datosTecnicos = {
-      ...(existingPayload?.datosTecnicos || {}),
-      ...(incomingPayload?.datosTecnicos || {})
-    };
-  }
+  JSON_MERGE_KEYS.forEach((key) => {
+    const prevObj = existingPayload?.[key];
+    const nextObj = incomingPayload?.[key];
+    if (
+      (prevObj && typeof prevObj === 'object' && !Array.isArray(prevObj)) ||
+      (nextObj && typeof nextObj === 'object' && !Array.isArray(nextObj))
+    ) {
+      merged[key] = {
+        ...(prevObj && typeof prevObj === 'object' && !Array.isArray(prevObj) ? prevObj : {}),
+        ...(nextObj && typeof nextObj === 'object' && !Array.isArray(nextObj) ? nextObj : {})
+      };
+    }
+  });
   return merged;
 };
 
@@ -2127,6 +2148,8 @@ export const useStore = create(
       syncQueue: [],
       deletedCompanyIds: [],
       lastSyncAt: null,
+      lastLocalSaveAt: 0,
+      recentlySavedAt: {},
       isSyncing: false,
       syncProgress: null,
       socket: null,
@@ -2309,6 +2332,12 @@ export const useStore = create(
           return { success: true, deferred: true };
         }
 
+        const pullStartedAt = Date.now();
+        if (pullStartedAt - (get().lastLocalSaveAt || 0) < 15000 && !options?.force) {
+          console.log('[LOCAL-FIRST] pullInitialData omitido: guardado local reciente (< 15s).');
+          return { success: true, deferredForRecentSave: true };
+        }
+
         try {
           // 1. Intentar descargar datos vía /api/sync/pull
           const res = await fetch(`${API_BASE_URL}/api/sync/pull`, {
@@ -2316,6 +2345,12 @@ export const useStore = create(
               'Authorization': `Bearer ${token}`
             }
           });
+
+          // Si hubo un guardado local mientras el pull venía en vuelo, descartar esta respuesta vieja
+          if ((get().lastLocalSaveAt || 0) > pullStartedAt || (get().syncQueue || []).length > 0) {
+            console.log('[LOCAL-FIRST] Respuesta de pullInitialData descartada por guardado local en vuelo.');
+            return { success: true, discardedStalePull: true };
+          }
 
           if (res.status === 401) {
             const errData = await res.json().catch(() => ({}));
@@ -3263,6 +3298,13 @@ export const useStore = create(
           }
         });
 
+        const recentlySavedMap = state.recentlySavedAt || {};
+        const nowTs = Date.now();
+        const isRecentlySaved = (idStr) => {
+          const ts = recentlySavedMap[idStr];
+          return typeof ts === 'number' && (nowTs - ts) < 15000;
+        };
+
         const reconcileCollection = (localArr = [], incomingArr = [], mapIncoming = (x) => x) => {
           const incomingIds = new Set();
           const result = [];
@@ -3272,7 +3314,7 @@ export const useStore = create(
             if (pendingDeleteIds.has(idStr)) return;
             incomingIds.add(idStr);
             const localMatch = (localArr || []).find((l) => l && String(l.id) === idStr);
-            if (localMatch && pendingUpsertIds.has(idStr)) {
+            if (localMatch && (pendingUpsertIds.has(idStr) || isRecentlySaved(idStr))) {
               result.push(localMatch);
             } else {
               result.push(mapIncoming(inc, localMatch));
@@ -3281,7 +3323,7 @@ export const useStore = create(
           (localArr || []).forEach((loc) => {
             if (!loc?.id) return;
             const idStr = String(loc.id);
-            if (!incomingIds.has(idStr) && pendingUpsertIds.has(idStr) && !pendingDeleteIds.has(idStr)) {
+            if (!incomingIds.has(idStr) && (pendingUpsertIds.has(idStr) || isRecentlySaved(idStr)) && !pendingDeleteIds.has(idStr)) {
               result.push(loc);
             }
           });
@@ -4027,13 +4069,16 @@ export const useStore = create(
             updatedSyncQueue = upsertSyncQueueEntries(updatedSyncQueue, entriesToQueue);
           }
 
+          const nowSaveTs = Date.now();
           return {
             companies: mapped.updatedCompanies,
             elementosLocales: mapped.updatedElementosLocales,
             puntosMedicionLocales: mapped.updatedPuntosLocales,
             ccmLocales: mapped.updatedCcmLocales,
             subestacionesLocales: mapped.updatedSubestacionesLocales,
-            syncQueue: updatedSyncQueue
+            syncQueue: updatedSyncQueue,
+            lastLocalSaveAt: nowSaveTs,
+            recentlySavedAt: { ...(state.recentlySavedAt || {}), [String(elementoId)]: nowSaveTs }
           };
         });
 
@@ -4255,8 +4300,9 @@ export const useStore = create(
                   ...p,
                   inspeccionesSubestacion: subestaciones.map((s) => {
                     if (s.id === subestacionId) {
-                      updatedSub = { ...s, ...updatedData, tipoElemento: s.tipoElemento || 'SUBESTACION', empresaId: s.empresaId || c.id, proyectoId: s.proyectoId || p.id };
-                      return { ...s, ...updatedData };
+                      const nextSub = mergePayloadDeep(s, updatedData);
+                      updatedSub = { ...nextSub, tipoElemento: s.tipoElemento || 'SUBESTACION', empresaId: s.empresaId || c.id, proyectoId: s.proyectoId || p.id };
+                      return nextSub;
                     }
                     return s;
                   })
@@ -4268,8 +4314,9 @@ export const useStore = create(
 
           const updatedSubestacionesLocales = (state.subestacionesLocales || []).map((s) => {
             if (s.id === subestacionId) {
-              if (!updatedSub) updatedSub = { ...s, ...updatedData, tipoElemento: s.tipoElemento || 'SUBESTACION' };
-              return { ...s, ...updatedData };
+              const nextSub = mergePayloadDeep(s, updatedData);
+              if (!updatedSub) updatedSub = { ...nextSub, tipoElemento: s.tipoElemento || 'SUBESTACION' };
+              return nextSub;
             }
             return s;
           });
@@ -4301,10 +4348,13 @@ export const useStore = create(
             });
           }
 
+          const nowSaveTs = Date.now();
           return {
             companies: updatedCompanies,
             subestacionesLocales: updatedSubestacionesLocales,
-            syncQueue: updatedSyncQueue
+            syncQueue: updatedSyncQueue,
+            lastLocalSaveAt: nowSaveTs,
+            recentlySavedAt: { ...(state.recentlySavedAt || {}), [String(subestacionId)]: nowSaveTs }
           };
         });
 
@@ -4457,7 +4507,7 @@ export const useStore = create(
             ...c,
             elementosUnifilares: (c.elementosUnifilares || []).map((item) => {
               if (item.id === puntoId) {
-                const next = { ...item, ...updatedData };
+                const next = mergePayloadDeep(item, updatedData);
                 if (!updatedPunto) updatedPunto = { ...next, tipoElemento: next.tipoElemento || 'PUNTO_MEDICION', empresaId: next.empresaId || c.id };
                 return next;
               }
@@ -4471,7 +4521,7 @@ export const useStore = create(
                 ...p,
                 puntosMedicion: puntos.map((item) => {
                   if (item.id === puntoId) {
-                    const next = { ...item, ...updatedData };
+                    const next = mergePayloadDeep(item, updatedData);
                     updatedPunto = { ...next, tipoElemento: next.tipoElemento || 'PUNTO_MEDICION', empresaId: next.empresaId || c.id, proyectoId: next.proyectoId || p.id };
                     return next;
                   }
@@ -4479,7 +4529,7 @@ export const useStore = create(
                 }),
                 elementosUnifilares: matchesProj ? elementos.map((item) => {
                   if (item.id === puntoId) {
-                    const next = { ...item, ...updatedData };
+                    const next = mergePayloadDeep(item, updatedData);
                     if (!updatedPunto) updatedPunto = { ...next, tipoElemento: next.tipoElemento || 'PUNTO_MEDICION', empresaId: next.empresaId || c.id, proyectoId: next.proyectoId || p.id };
                     return next;
                   }
@@ -4491,7 +4541,7 @@ export const useStore = create(
 
           const updatedPuntosLocales = (state.puntosMedicionLocales || []).map((item) => {
             if (item.id === puntoId) {
-              const next = { ...item, ...updatedData };
+              const next = mergePayloadDeep(item, updatedData);
               if (!updatedPunto) updatedPunto = { ...next, tipoElemento: next.tipoElemento || 'PUNTO_MEDICION' };
               return next;
             }
@@ -4525,10 +4575,13 @@ export const useStore = create(
             });
           }
 
+          const nowSaveTs = Date.now();
           return {
             companies: updatedCompanies,
             puntosMedicionLocales: updatedPuntosLocales,
-            syncQueue: updatedSyncQueue
+            syncQueue: updatedSyncQueue,
+            lastLocalSaveAt: nowSaveTs,
+            recentlySavedAt: { ...(state.recentlySavedAt || {}), [String(puntoId)]: nowSaveTs }
           };
         });
 
@@ -4686,7 +4739,7 @@ export const useStore = create(
                   ...p,
                   ccmList: ccmItems.map((item) => {
                     if (item.id === ccmId) {
-                      const next = { ...item, ...updatedData };
+                      const next = mergePayloadDeep(item, updatedData);
                       updatedCcmItem = { ...next, tipoElemento: next.tipoElemento || 'CCM', empresaId: next.empresaId || c.id, proyectoId: next.proyectoId || p.id };
                       return next;
                     }
@@ -4700,7 +4753,7 @@ export const useStore = create(
 
           const updatedCcmLocales = (state.ccmLocales || []).map((item) => {
             if (item.id === ccmId) {
-              const next = { ...item, ...updatedData };
+              const next = mergePayloadDeep(item, updatedData);
               if (!updatedCcmItem) updatedCcmItem = { ...next, tipoElemento: next.tipoElemento || 'CCM' };
               return next;
             }
@@ -4734,10 +4787,13 @@ export const useStore = create(
             });
           }
 
+          const nowSaveTs = Date.now();
           return {
             companies: updatedCompanies,
             ccmLocales: updatedCcmLocales,
-            syncQueue: updatedSyncQueue
+            syncQueue: updatedSyncQueue,
+            lastLocalSaveAt: nowSaveTs,
+            recentlySavedAt: { ...(state.recentlySavedAt || {}), [String(ccmId)]: nowSaveTs }
           };
         });
 

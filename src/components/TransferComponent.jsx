@@ -60,6 +60,8 @@ export default function TransferComponent({
   const companies = useStore((state) => state.companies || []);
 
   const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const lastHydratedIdRef = React.useRef(data?.id || null);
   const { addElementoUnifilar, showToast } = useStore();
 
   // Estados para creación rápida en línea de fuentes
@@ -95,17 +97,19 @@ export default function TransferComponent({
   const [fotoSrc, setFotoSrc] = useState(data?.foto || null);
   const [previewUrl, setPreviewUrl] = useState(null);
 
-  // Sincronizar si cambian los props
+  // Sincronizar si cambian los props (sin reiniciar mientras el usuario edita o guarda)
   useEffect(() => {
-    if (data) {
-      setNombre(data.nombre || '');
-      setUbicacion(data.ubicacion || '');
-      setObservaciones(data.observacionesGenerales || data.datosTecnicos?.observacionTransferencia || '');
-      setDt(data.datosTecnicos || {});
-      setFotoBlob(data.fotoBlob || null);
-      setFotoSrc(data.foto || null);
-    }
-  }, [data]);
+    if (!data) return;
+    const idChanged = data.id !== lastHydratedIdRef.current;
+    if (!idChanged && (isEditing || isSaving)) return;
+    lastHydratedIdRef.current = data.id;
+    setNombre(data.nombre || '');
+    setUbicacion(data.ubicacion || '');
+    setObservaciones(data.observacionesGenerales || data.datosTecnicos?.observacionTransferencia || '');
+    setDt(data.datosTecnicos || {});
+    setFotoBlob(data.fotoBlob || null);
+    setFotoSrc(data.foto || null);
+  }, [data, isEditing, isSaving]);
 
   // Lista de elementos de jerarquía del proyecto para alimentar los selectores (filtrado estrictamente por el proyecto activo)
   const projectElements = useMemo(() => {
@@ -474,8 +478,9 @@ export default function TransferComponent({
     setIsEditing(true);
   };
 
-  const handleSave = () => {
-    if (readOnly) return;
+  const handleSave = async () => {
+    if (readOnly || isSaving) return;
+    setIsSaving(true);
     const norm = resolveMatchByIdOrName(
       dt.fuenteNormalId,
       dt.fuenteNormalNombre || dt.alimentacionGenerador1 || dt.alimentacionCorpoelec
@@ -510,35 +515,52 @@ export default function TransferComponent({
       : '';
     const finalSalidaId = finalAlimentaIds[0] || null;
 
-    if (onUpdate) {
-      onUpdate({
-        ...data,
-        nombre,
-        ubicacion,
-        alimentadoPor: resolvedAlimentadoPor,
-        alimentadoPorId: resolvedAlimentadoPorId,
-        alimentaA: finalAlimentaText,
-        alimentaAIds: finalAlimentaIds,
-        observacionesGenerales: observaciones,
-        fotoBlob,
-        foto: fotoSrc,
-        datosTecnicos: {
-          ...dt,
-          fuenteNormalId: norm.id || null,
-          fuenteNormalNombre: norm.nombre,
-          fuenteEmergenciaId: emerg.id || null,
-          fuenteEmergenciaNombre: emerg.nombre,
-          alimentadoPorId: resolvedAlimentadoPorId,
-          alimentadoPorIds: resolvedAlimentadoPorIds,
-          salidaCargaId: finalSalidaId,
-          salidaCargaNombre: finalAlimentaText,
-          alimentaA: finalAlimentaText,
-          alimentaAIds: finalAlimentaIds,
-          observacionTransferencia: observaciones
+    try {
+      if (onUpdate) {
+        const res = await Promise.resolve(
+          onUpdate({
+            ...data,
+            nombre,
+            ubicacion,
+            alimentadoPor: resolvedAlimentadoPor,
+            alimentadoPorId: resolvedAlimentadoPorId,
+            alimentaA: finalAlimentaText,
+            alimentaAIds: finalAlimentaIds,
+            observacionesGenerales: observaciones,
+            fotoBlob,
+            foto: fotoSrc,
+            datosTecnicos: {
+              ...dt,
+              fuenteNormalId: norm.id || null,
+              fuenteNormalNombre: norm.nombre,
+              fuenteEmergenciaId: emerg.id || null,
+              fuenteEmergenciaNombre: emerg.nombre,
+              alimentadoPorId: resolvedAlimentadoPorId,
+              alimentadoPorIds: resolvedAlimentadoPorIds,
+              salidaCargaId: finalSalidaId,
+              salidaCargaNombre: finalAlimentaText,
+              alimentaA: finalAlimentaText,
+              alimentaAIds: finalAlimentaIds,
+              observacionTransferencia: observaciones
+            }
+          })
+        );
+        const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+        if (res && (res.ok === false || res.success === false)) {
+          showToast?.(res.error || 'Error al guardar transferencia en el servidor. Tus datos se conservan en pantalla.', 'error');
+          return;
         }
-      });
+        showToast?.(
+          isOnline ? 'Cambios guardados en el servidor' : 'Guardado localmente (pendiente de sincronizar)',
+          isOnline ? 'success' : 'info'
+        );
+      }
+      setIsEditing(false);
+    } catch (err) {
+      showToast?.(err?.message || 'Error al guardar la transferencia. Tus datos se conservan en pantalla.', 'error');
+    } finally {
+      setIsSaving(false);
     }
-    setIsEditing(false);
   };
 
   const handleLimpiarFormulario = async () => {
@@ -1564,6 +1586,8 @@ export default function TransferComponent({
                 setFotoSrc(uploadedUrl);
                 if (previewUrl && previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
                 setPreviewUrl(uploadedUrl);
+                const nextDt = { ...dt, foto: uploadedUrl, fotoUrl: uploadedUrl };
+                setDt(nextDt);
                 onUpdate?.({
                   ...data,
                   nombre,
@@ -1571,8 +1595,9 @@ export default function TransferComponent({
                   observacionesGenerales: observaciones,
                   fotoBlob: null,
                   foto: uploadedUrl,
+                  fotoUrl: uploadedUrl,
                   eliminarFoto: false,
-                  datosTecnicos: dt
+                  datosTecnicos: nextDt
                 });
               }}
               onRemove={() => {
@@ -1580,6 +1605,8 @@ export default function TransferComponent({
                 setFotoSrc(null);
                 if (previewUrl && previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
                 setPreviewUrl(null);
+                const nextDt = { ...dt, foto: null, fotoUrl: null };
+                setDt(nextDt);
                 onUpdate?.({
                   ...data,
                   nombre,
@@ -1587,11 +1614,12 @@ export default function TransferComponent({
                   observacionesGenerales: observaciones,
                   fotoBlob: null,
                   foto: null,
+                  fotoUrl: null,
                   eliminarFoto: true,
-                  datosTecnicos: dt
+                  datosTecnicos: nextDt
                 });
               }}
-              readOnly={!isEditing}
+              readOnly={Boolean(readOnly)}
               label="Fotografía de la Transferencia"
               sublabel="Cámara en vivo o selección de galería"
             />

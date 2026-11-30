@@ -118,6 +118,7 @@ export function useSync() {
       if (!state.token || state.token === 'mock-offline-token') return;
 
       const now = Date.now();
+      if (now - (state.lastLocalSaveAt || 0) < 15000) return;
       if (now - lastAutoSyncRef.current < minCooldownMs) return;
       lastAutoSyncRef.current = now;
 

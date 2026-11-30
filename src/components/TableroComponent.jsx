@@ -37,6 +37,7 @@ const SafeImage = ({ blob, src, alt, className, style }) => {
 };
 import ModalEdicionCircuito from './ModalEdicionCircuito';
 import SelectorAlimentadorJerarquico from './SelectorAlimentadorJerarquico';
+import DualPhotoUploader from './DualPhotoUploader';
 import { 
   AMP_OPTIONS, 
   COND_OPTIONS, 
@@ -1807,71 +1808,31 @@ export const TableroComponent = ({ tableroData, onUpdateTablero, readOnly }) => 
           <span>Foto de Inspección</span>
         </div>
         
-        {isUploadingPhoto ? (
-          <div 
-            className="rounded overflow-hidden border border-slate-800 bg-slate-900 flex flex-col items-center justify-center gap-2 p-4 text-center shadow w-full"
-            style={{ height: `${tableroData.fotoScale || 220}px` }}
-          >
-            <Loader2 className="w-6 h-6 animate-spin text-amber-500" />
-            <span className="text-[11px] font-bold text-amber-300">Optimizando imagen...</span>
-            <span className="text-[9px] text-slate-400 font-mono">Comprimiendo para almacenamiento offline</span>
-          </div>
-        ) : (fotoBlob || foto) ? (
-          <div 
-            className="tablero-photo-frame relative rounded overflow-hidden border border-slate-800 bg-slate-900 flex items-center justify-center group shadow w-full"
-            style={{ height: `${tableroData.fotoScale || 220}px` }}
-          >
-            <SafeImage 
-              blob={fotoBlob instanceof Blob || fotoBlob instanceof File ? fotoBlob : null} 
-              src={foto || (typeof fotoBlob === 'string' ? fotoBlob : null)} 
-              alt="Inspección del tablero" 
-              className="w-full h-full object-cover" 
-              style={{ maxHeight: `${tableroData.fotoScale || 220}px` }}
-            />
-            {!effectivelyReadOnly && (
-              <button
-                type="button"
-                onClick={handleRemovePhoto}
-                className="no-print absolute top-1.5 right-1.5 p-1.5 bg-red-600/90 hover:bg-red-500 text-white rounded-lg cursor-pointer transition-all shadow-md active:scale-95"
-                title="Eliminar foto del tablero"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="flex-1 flex flex-col items-center justify-center gap-2 p-1 no-print">
-            <label className={`flex items-center justify-center gap-1.5 w-full py-2.5 px-3 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 rounded-xl text-xs font-bold transition-all shadow-sm ${effectivelyReadOnly ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer active:scale-95'}`}>
-              <Camera className="w-4 h-4 text-amber-400" />
-              <span>Cámara en Vivo</span>
-              <input
-                type="file"
-                accept="image/*,.heic,.heif"
-                capture="environment"
-                disabled={effectivelyReadOnly}
-                onChange={(e) => {
-                  const file = e.target.files && e.target.files[0];
-                  if (file) handlePhotoSelected(file);
-                }}
-                className="hidden"
-              />
-            </label>
-            <label className={`flex items-center justify-center gap-1.5 w-full py-2.5 px-3 bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-750 rounded-xl text-xs font-semibold transition-all ${effectivelyReadOnly ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer active:scale-95'}`}>
-              <Image className="w-4 h-4 text-slate-400" />
-              <span>Galería / Archivos</span>
-              <input
-                type="file"
-                accept="image/*,.heic,.heif"
-                disabled={effectivelyReadOnly}
-                onChange={(e) => {
-                  const file = e.target.files && e.target.files[0];
-                  if (file) handlePhotoSelected(file);
-                }}
-                className="hidden"
-              />
-            </label>
-          </div>
-        )}
+        <DualPhotoUploader
+          fotoBlob={fotoBlob}
+          fotoSrc={foto}
+          onImageSelected={(file, uploadedUrl) => {
+            onUpdateTablero({
+              ...tableroData,
+              fotoBlob: file || null,
+              foto: uploadedUrl || null,
+              fotoUrl: uploadedUrl || null,
+              eliminarFoto: false
+            });
+          }}
+          onRemove={() => {
+            onUpdateTablero({
+              ...tableroData,
+              fotoBlob: null,
+              foto: null,
+              fotoUrl: null,
+              eliminarFoto: true
+            });
+          }}
+          readOnly={effectivelyReadOnly}
+          label=""
+          sublabel=""
+        />
 
         {/* Slider de ajuste de tamaño (solo visible si hay foto y en pantalla) */}
         {(fotoBlob || foto) && (
