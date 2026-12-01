@@ -40,6 +40,7 @@ import ModalEdicionCircuito from './ModalEdicionCircuito';
 import SelectorAlimentadorJerarquico from './SelectorAlimentadorJerarquico';
 import DualPhotoUploader from './DualPhotoUploader';
 import CustomCombobox from './CustomCombobox';
+import BannerIncongruenciasElemento from './BannerIncongruenciasElemento';
 import { 
   AMP_OPTIONS, 
   COND_OPTIONS, 
@@ -246,7 +247,55 @@ export const TableroComponent = ({ tableroData, onUpdateTablero, readOnly }) => 
     );
   };
 
-  const renderCircuitEquipo = (equipoText, vinculadoId, elementoDestinoId, tipoDestino, tipoElementoDestino) => {
+  const renderCircuitEquipo = (equipoText, vinculadoId, elementoDestinoId, tipoDestino, tipoElementoDestino, elementosConectados = []) => {
+    const listaConectados = Array.isArray(elementosConectados) ? elementosConectados.filter(Boolean) : [];
+
+    if (listaConectados.length >= 2) {
+      const visibles = listaConectados.slice(0, 2);
+      const restantes = listaConectados.length - visibles.length;
+      const fullTooltip = listaConectados
+        .map((item) => (item.codigo ? `${item.nombre} (${item.codigo})` : item.nombre))
+        .join(' | ');
+
+      return (
+        <div className="flex flex-wrap items-center gap-1 min-w-0 max-w-full" title={fullTooltip}>
+          {visibles.map((item, idx) => {
+            const matched = !item.esArtefacto && item.id
+              ? todosElementosProyecto.find((e) => String(e.id) === String(item.id))
+              : null;
+            const code = matched?.simpleCode || item.codigo || '';
+            const label = matched ? cleanElementName(matched.nombre, matched.id, matched.simpleCode) : (item.nombre || '');
+            return (
+              <span
+                key={item.id || idx}
+                title={code ? `${label} (${code})` : label}
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 print:px-1 print:py-0 rounded border text-[10px] print:text-[8.5px] font-semibold leading-tight max-w-full ${
+                  item.esArtefacto
+                    ? 'bg-slate-800/80 border-slate-700 text-slate-200 print:bg-slate-100 print:text-slate-900'
+                    : 'bg-amber-500/10 border-amber-500/30 text-amber-300 print:bg-amber-50 print:text-slate-950'
+                }`}
+              >
+                {code && (
+                  <span className="font-mono lowercase font-bold text-amber-400 print:text-slate-800 shrink-0">
+                    {code}
+                  </span>
+                )}
+                <span className="truncate max-w-[140px]">{label}</span>
+              </span>
+            );
+          })}
+          {restantes > 0 && (
+            <span
+              title={fullTooltip}
+              className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 print:text-slate-900 text-[9.5px] font-mono font-bold shrink-0"
+            >
+              +{restantes} más
+            </span>
+          )}
+        </div>
+      );
+    }
+
     if (!equipoText || equipoText === 'RESERVA') {
       return <span className="text-xs print:text-[9.5px] text-slate-400 dark:text-slate-600 print:text-slate-600 italic font-mono font-semibold leading-tight">RESERVA</span>;
     }
@@ -1227,6 +1276,7 @@ export const TableroComponent = ({ tableroData, onUpdateTablero, readOnly }) => 
     >
       
       {/* PLANILLA DEL TABLERO ELÉCTRICO */}
+      <BannerIncongruenciasElemento elementoId={tableroData?.id} />
       <div>
         {/* Grilla Superior Dividida: Tabla a la Izquierda, Foto a la Derecha */}
         <div className="grid grid-cols-1 lg:grid-cols-4 print:grid-cols-4 gap-4 print:gap-2 mb-4 print:mb-1.5 items-stretch">
@@ -1932,62 +1982,62 @@ export const TableroComponent = ({ tableroData, onUpdateTablero, readOnly }) => 
                         rowSpan={rowSpanLeft}
                         className="border-r border-slate-800 dark:border-slate-700 p-1.5 print:py-1 print:px-1.5 font-medium align-middle relative group/cell"
                       >
-                        <div className="flex flex-col justify-center min-h-[1.85rem] print:min-h-0 pr-14 print:pr-0">
-                          <div className="flex items-center justify-between gap-1">
-                            {renderCircuitEquipo(cLeft.equipo, cLeft.vinculadoId, cLeft.elementoDestinoId, cLeft.tipoDestino, cLeft.tipoElementoDestino)}
+                        <div className="flex items-center justify-between gap-1.5 min-h-[1.85rem] print:min-h-0 min-w-0">
+                          <div className="flex items-center gap-1 min-w-0 flex-1 overflow-hidden">
+                            {renderCircuitEquipo(cLeft.equipo, cLeft.vinculadoId, cLeft.elementoDestinoId, cLeft.tipoDestino, cLeft.tipoElementoDestino, cLeft.elementosConectados || cLeft.destinos)}
                             {cLeft.fotografia && (
                               <Image className="no-print w-3.5 h-3.5 text-amber-500 shrink-0 ml-1" />
                             )}
                           </div>
-                        </div>
 
-                        {/* Botones de acción contextual sobre el circuito */}
-                        <div className="no-print absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-1 z-10">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (effectivelyReadOnly) {
-                                showToast('Planilla bloqueada en Modo Seguro. Pulsa "Editar Planilla" para desbloquear.', 'info');
-                                return;
-                              }
-                              setEditingCircuit(cLeft);
-                            }}
-                            title={`Editar circuito (Polos [${cLeft.poles?.join(', ')}])`}
-                            className="p-1 opacity-85 hover:opacity-100 bg-amber-500/20 hover:bg-amber-500 text-amber-400 hover:text-slate-950 border border-amber-500/40 rounded cursor-pointer shadow-sm transition-all"
-                          >
-                            <Edit3 className="w-3 h-3" />
-                          </button>
-                          {!effectivelyReadOnly && (
-                            <>
-                              {rowSpanLeft > 1 && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    splitCircuit(cLeft.id);
-                                  }}
-                                  title="Separar Polos"
-                                  className="p-1 opacity-80 hover:opacity-100 bg-slate-700/50 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-600 rounded cursor-pointer shadow-sm transition-all"
-                                >
-                                  <Minus className="w-3 h-3" />
-                                </button>
-                              )}
-                              {cLeft && (!cLeft.id.startsWith('auto_') || (cLeft.equipo && cLeft.equipo !== 'RESERVA') || (cLeft.breaker && (cLeft.breaker.amp || cLeft.breaker.marca))) && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleDeleteCircuit(cLeft.id);
-                                  }}
-                                  title={`Eliminar circuito ${cLeft.equipo || ''} (Polos [${cLeft.poles?.join(', ')}])`}
-                                  className="p-1 opacity-80 hover:opacity-100 bg-rose-500/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/40 rounded cursor-pointer shadow-sm transition-all"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
-                              )}
-                            </>
-                          )}
+                          {/* Botones de acción contextual sobre el circuito */}
+                          <div className="no-print flex items-center gap-1 shrink-0 z-10">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (effectivelyReadOnly) {
+                                  showToast('Planilla bloqueada en Modo Seguro. Pulsa "Editar Planilla" para desbloquear.', 'info');
+                                  return;
+                                }
+                                setEditingCircuit(cLeft);
+                              }}
+                              title={`Editar circuito (Polos [${cLeft.poles?.join(', ')}])`}
+                              className="p-1 shrink-0 opacity-85 hover:opacity-100 bg-amber-500/20 hover:bg-amber-500 text-amber-400 hover:text-slate-950 border border-amber-500/40 rounded cursor-pointer shadow-sm transition-all"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                            </button>
+                            {!effectivelyReadOnly && (
+                              <>
+                                {rowSpanLeft > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      splitCircuit(cLeft.id);
+                                    }}
+                                    title="Separar Polos"
+                                    className="p-1 shrink-0 opacity-80 hover:opacity-100 bg-slate-700/50 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-600 rounded cursor-pointer shadow-sm transition-all"
+                                  >
+                                    <Minus className="w-3 h-3" />
+                                  </button>
+                                )}
+                                {cLeft && (!cLeft.id.startsWith('auto_') || (cLeft.equipo && cLeft.equipo !== 'RESERVA') || (cLeft.breaker && (cLeft.breaker.amp || cLeft.breaker.marca))) && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDeleteCircuit(cLeft.id);
+                                    }}
+                                    title={`Eliminar circuito ${cLeft.equipo || ''} (Polos [${cLeft.poles?.join(', ')}])`}
+                                    className="p-1 shrink-0 opacity-80 hover:opacity-100 bg-rose-500/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/40 rounded cursor-pointer shadow-sm transition-all"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </>
+                            )}
+                          </div>
                         </div>
                       </td>
 
@@ -2238,62 +2288,62 @@ export const TableroComponent = ({ tableroData, onUpdateTablero, readOnly }) => 
                             rowSpan={rowSpanRight}
                             className="p-1.5 print:py-1 print:px-1.5 font-medium align-middle relative group/cell"
                           >
-                            <div className="flex flex-col justify-center min-h-[1.85rem] print:min-h-0 pr-14 print:pr-0">
-                              <div className="flex items-center justify-between gap-1">
-                                {renderCircuitEquipo(cRight.equipo, cRight.vinculadoId, cRight.elementoDestinoId, cRight.tipoDestino, cRight.tipoElementoDestino)}
+                            <div className="flex items-center justify-between gap-1.5 min-h-[1.85rem] print:min-h-0 min-w-0">
+                              <div className="flex items-center gap-1 min-w-0 flex-1 overflow-hidden">
+                                {renderCircuitEquipo(cRight.equipo, cRight.vinculadoId, cRight.elementoDestinoId, cRight.tipoDestino, cRight.tipoElementoDestino, cRight.elementosConectados || cRight.destinos)}
                                 {cRight.fotografia && (
                                   <Image className="no-print w-3.5 h-3.5 text-amber-500 shrink-0 ml-1" />
                                 )}
                               </div>
-                            </div>
 
-                            {/* Botones de acción contextual sobre el circuito derecho */}
-                            <div className="no-print absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-1 z-10">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (effectivelyReadOnly) {
-                                    showToast('Planilla bloqueada en Modo Seguro. Pulsa "Editar Planilla" para desbloquear.', 'info');
-                                    return;
-                                  }
-                                  setEditingCircuit(cRight);
-                                }}
-                                title={`Editar circuito (Polos [${cRight.poles?.join(', ')}])`}
-                                className="p-1 opacity-85 hover:opacity-100 bg-amber-500/20 hover:bg-amber-500 text-amber-400 hover:text-slate-950 border border-amber-500/40 rounded cursor-pointer shadow-sm transition-all"
-                              >
-                                <Edit3 className="w-3 h-3" />
-                              </button>
-                              {!effectivelyReadOnly && (
-                                <>
-                                  {rowSpanRight > 1 && (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        splitCircuit(cRight.id);
-                                      }}
-                                      title="Separar Polos"
-                                      className="p-1 opacity-80 hover:opacity-100 bg-slate-700/50 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-600 rounded cursor-pointer shadow-sm transition-all"
-                                    >
-                                      <Minus className="w-3 h-3" />
-                                    </button>
-                                  )}
-                                  {cRight && (!cRight.id.startsWith('auto_') || (cRight.equipo && cRight.equipo !== 'RESERVA') || (cRight.breaker && (cRight.breaker.amp || cRight.breaker.marca))) && (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleDeleteCircuit(cRight.id);
-                                      }}
-                                      title={`Eliminar circuito ${cRight.equipo || ''} (Polos [${cRight.poles?.join(', ')}])`}
-                                      className="p-1 opacity-80 hover:opacity-100 bg-rose-500/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/40 rounded cursor-pointer shadow-sm transition-all"
-                                    >
-                                      <Trash2 className="w-3 h-3" />
-                                    </button>
-                                  )}
-                                </>
-                              )}
+                              {/* Botones de acción contextual sobre el circuito derecho */}
+                              <div className="no-print flex items-center gap-1 shrink-0 z-10">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (effectivelyReadOnly) {
+                                      showToast('Planilla bloqueada en Modo Seguro. Pulsa "Editar Planilla" para desbloquear.', 'info');
+                                      return;
+                                    }
+                                    setEditingCircuit(cRight);
+                                  }}
+                                  title={`Editar circuito (Polos [${cRight.poles?.join(', ')}])`}
+                                  className="p-1 shrink-0 opacity-85 hover:opacity-100 bg-amber-500/20 hover:bg-amber-500 text-amber-400 hover:text-slate-950 border border-amber-500/40 rounded cursor-pointer shadow-sm transition-all"
+                                >
+                                  <Edit3 className="w-3 h-3" />
+                                </button>
+                                {!effectivelyReadOnly && (
+                                  <>
+                                    {rowSpanRight > 1 && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          splitCircuit(cRight.id);
+                                        }}
+                                        title="Separar Polos"
+                                        className="p-1 shrink-0 opacity-80 hover:opacity-100 bg-slate-700/50 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-600 rounded cursor-pointer shadow-sm transition-all"
+                                      >
+                                        <Minus className="w-3 h-3" />
+                                      </button>
+                                    )}
+                                    {cRight && (!cRight.id.startsWith('auto_') || (cRight.equipo && cRight.equipo !== 'RESERVA') || (cRight.breaker && (cRight.breaker.amp || cRight.breaker.marca))) && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleDeleteCircuit(cRight.id);
+                                        }}
+                                        title={`Eliminar circuito ${cRight.equipo || ''} (Polos [${cRight.poles?.join(', ')}])`}
+                                        className="p-1 shrink-0 opacity-80 hover:opacity-100 bg-rose-500/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/40 rounded cursor-pointer shadow-sm transition-all"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                    )}
+                                  </>
+                                )}
+                              </div>
                             </div>
                           </td>
                         </>

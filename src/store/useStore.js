@@ -450,12 +450,22 @@ const extractCircuitDestIds = (el) => {
   const ids = new Set();
   circuits.forEach((c) => {
     const rawDest = c?.elementoDestinoId || c?.vinculadoId || '';
-    if (!rawDest) return;
-    String(rawDest)
-      .split(',')
-      .map((s) => sanitizeParentId(s, el.id))
-      .filter(Boolean)
-      .forEach((cid) => ids.add(cid));
+    if (rawDest) {
+      String(rawDest)
+        .split(',')
+        .map((s) => sanitizeParentId(s, el.id))
+        .filter(Boolean)
+        .forEach((cid) => ids.add(cid));
+    }
+    const extraList = Array.isArray(c?.elementosConectados)
+      ? c.elementosConectados
+      : (Array.isArray(c?.destinos) ? c.destinos : []);
+    extraList.forEach((item) => {
+      if (item && !item.esArtefacto && item.id) {
+        const cid = sanitizeParentId(item.id, el.id);
+        if (cid) ids.add(cid);
+      }
+    });
   });
   return Array.from(ids);
 };

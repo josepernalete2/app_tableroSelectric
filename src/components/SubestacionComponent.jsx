@@ -8,6 +8,7 @@ import DualPhotoUploader from './DualPhotoUploader';
 import SelectorAlimentadorJerarquico from './SelectorAlimentadorJerarquico';
 import { TENSIONES_COVENIN_159_MT, TENSIONES_COVENIN_TODAS } from '../utils/constants';
 import TensionNominalInput from './TensionNominalInput';
+import BannerIncongruenciasElemento from './BannerIncongruenciasElemento';
 
 export default function SubestacionComponent({ subestacionData, onUpdate, readOnly }) {
   const { alert: customAlert, confirm: customConfirm } = useConfirm();
@@ -227,6 +228,7 @@ export default function SubestacionComponent({ subestacionData, onUpdate, readOn
       className={`tablero-print-sheet tablero-element-sheet w-full text-slate-100 bg-slate-900/60 border border-slate-800 rounded-3xl p-6 md:p-8 shadow-xl backdrop-blur-md select-text max-w-5xl print:max-w-none mx-auto space-y-8 print:space-y-1.5 print-card print:bg-white print:text-slate-950 print:border-none print:shadow-none print:p-0 print:m-0 ${readOnly ? 'pointer-events-none opacity-90' : ''}`}
     >
       {/* Encabezado General */}
+      <BannerIncongruenciasElemento elementoId={subestacionData?.id} />
       <div className="tablero-header-bar flex flex-col md:flex-row print:flex-row justify-between items-start md:items-center print:items-center gap-4 print:gap-2 pb-6 print:p-2 border-b border-slate-800 print:border-2 print:border-slate-900 print:rounded-xs">
         <div>
           <span className="text-[10px] print:text-[8.5px] text-amber-500 font-extrabold uppercase tracking-widest print:text-slate-800">Inspección de Subestación Eléctrica</span>

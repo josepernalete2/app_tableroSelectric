@@ -23,6 +23,7 @@ import SelectorAlimentadorJerarquico from './SelectorAlimentadorJerarquico';
 import DualPhotoUploader from './DualPhotoUploader';
 import TensionNominalInput from './TensionNominalInput';
 import ElementQuickPreviewModal from './ElementQuickPreviewModal';
+import BannerIncongruenciasElemento from './BannerIncongruenciasElemento';
 import useStore, {
   getElementCode,
   getSimpleElementCode,
@@ -384,6 +385,7 @@ export default function PuntoMedicionComponent({ puntoData, onUpdate, readOnly, 
       {/* ========================================================================= */}
       {/* 1. BARRA DE HERRAMIENTAS Y ACCIONES SUPERIORES (NO PRINT) */}
       {/* ========================================================================= */}
+      <BannerIncongruenciasElemento elementoId={puntoData?.id} />
       <div className="flex flex-wrap items-center justify-between gap-4 no-print bg-slate-950/90 backdrop-blur-md p-4 rounded-2xl border border-slate-800 shadow-xl">
         <div className="flex items-center gap-3 min-w-0">
           <div className="p-2.5 bg-gradient-to-br from-sky-500/20 to-amber-500/15 border border-sky-500/30 rounded-xl shrink-0">

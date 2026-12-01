@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   X, 
   ArrowLeft, 
@@ -241,6 +241,63 @@ export const ModalEdicionCircuito = ({
   const [selectedElementoDestinoId, setSelectedElementoDestinoId] = useState(() => circuitData?.elementoDestinoId || circuitData?.vinculadoId || '');
   const [selectedTipoElementoDestino, setSelectedTipoElementoDestino] = useState(() => circuitData?.tipoElementoDestino || circuitData?.tipoDestino || '');
   const [selectorValue, setSelectorValue] = useState(() => circuitData?.elementoDestinoId || circuitData?.vinculadoId || '');
+
+  // Lista múltiple de elementos y/o artefactos conectados al circuito (compatible hacia atrás)
+  const [elementosConectados, setElementosConectados] = useState(() => {
+    const existingList = Array.isArray(circuitData?.elementosConectados)
+      ? circuitData.elementosConectados
+      : (Array.isArray(circuitData?.destinos) ? circuitData.destinos : null);
+    if (existingList && existingList.length > 0) {
+      return existingList;
+    }
+
+    const items = [];
+    const rawDestId = circuitData?.elementoDestinoId || circuitData?.vinculadoId || '';
+    if (rawDestId) {
+      String(rawDestId)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .forEach((id) => {
+          const found = normalizedElementos.find(
+            (el) => String(el.id) === String(id) || String(el.simpleCode || '').toLowerCase() === String(id).toLowerCase()
+          );
+          if (found) {
+            items.push({
+              id: found.id,
+              nombre: cleanElementName(found.nombre, found.id, found.simpleCode),
+              codigo: found.simpleCode || '',
+              tipo: found.tipo || found.tipoElemento || 'TABLERO',
+              esArtefacto: false
+            });
+          } else {
+            const tipoGuess = circuitData?.tipoElementoDestino || circuitData?.tipoDestino || 'TABLERO';
+            items.push({
+              id,
+              nombre: cleanElementName(circuitData?.equipo || id, id),
+              codigo: getSimpleElementCode(id, tipoGuess),
+              tipo: tipoGuess,
+              esArtefacto: false
+            });
+          }
+        });
+    } else {
+      const rawEq = (circuitData?.equipo || circuitData?.nombre || '').trim();
+      if (rawEq && rawEq !== 'RESERVA' && rawEq !== 'DISPONIBLE') {
+        items.push({
+          id: `art_init_${Date.now()}`,
+          nombre: rawEq,
+          codigo: '',
+          tipo: 'ARTEFACTO',
+          esArtefacto: true,
+          detalle: circuitData?.ficha?.descripcion || ''
+        });
+      }
+    }
+    return items;
+  });
+  const [nuevoArtefactoInput, setNuevoArtefactoInput] = useState('');
+  const [equipoAAgregarId, setEquipoAAgregarId] = useState('');
   const [isCreatingNewProvisional, setIsCreatingNewProvisional] = useState(() => {
     const t = circuitData?.tipoDestino;
     return t === 'SUB_TABLERO_PENDIENTE' || t === 'ELEMENTO_PENDIENTE';
@@ -428,8 +485,25 @@ export const ModalEdicionCircuito = ({
 
   const handleRevertirAReserva = handleEliminarCircuito;
 
-  // Cargar datos al abrir modal
+  const hydratedSessionKeyRef = useRef(null);
+
+  // Cargar datos UNA SOLA VEZ al abrir el modal para este circuito/polo (inmune a polling de 25s o cambios en elementos)
   useEffect(() => {
+    if (!isOpen || !circuitData) {
+      hydratedSessionKeyRef.current = null;
+      return;
+    }
+
+    const poleKey = Array.isArray(circuitData.poles) && circuitData.poles.length > 0
+      ? circuitData.poles.join('_')
+      : (circuitData.posicionPolo || '1');
+    const sessionKey = `${isOpen}-${circuitData.tableroId || parentElement?.id || 'tab'}-${circuitData.id || poleKey}-${poleKey}`;
+
+    if (hydratedSessionKeyRef.current === sessionKey) {
+      return;
+    }
+    hydratedSessionKeyRef.current = sessionKey;
+
     if (circuitData && isOpen) {
       setCategoriaInicial(null);
       const isAutoPole = !circuitData.id || String(circuitData.id).startsWith('auto_');
@@ -563,7 +637,7 @@ export const ModalEdicionCircuito = ({
         }
       }
     }
-  }, [circuitData, isOpen, isTablero, tipoOrigen, modo, normalizedElementos]);
+  }, [isOpen, circuitData, isTablero, tipoOrigen, modo, parentElement?.id]);
 
   // Validación de colisión y ocupación de polos en tiempo real
   const validation = useMemo(() => {
@@ -634,15 +708,258 @@ export const ModalEdicionCircuito = ({
     return `Configurar Conexión - ${tipoOrigen}`;
   };
 
+  const handleAgregarArtefactoRapido = () => {
+    const clean = normalizeText(nuevoArtefactoInput);
+    if (!clean) return;
+    setElementosConectados((prev) => [
+      ...prev,
+      {
+        id: `art_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        nombre: clean,
+        codigo: '',
+        tipo: 'ARTEFACTO',
+        esArtefacto: true,
+        detalle: ''
+      }
+    ]);
+    setNuevoArtefactoInput('');
+    setEstado('ACTIVO');
+  };
+
+  const handleAgregarEquipoRapido = (elId) => {
+    if (!elId) return;
+    const found = normalizedElementos.find((el) => String(el.id) === String(elId));
+    if (!found) return;
+    setElementosConectados((prev) => {
+      if (prev.some((x) => !x.esArtefacto && String(x.id) === String(found.id))) return prev;
+      return [
+        ...prev,
+        {
+          id: found.id,
+          nombre: cleanElementName(found.nombre, found.id, found.simpleCode),
+          codigo: found.simpleCode || '',
+          tipo: found.tipo || found.tipoElemento || 'TABLERO',
+          esArtefacto: false
+        }
+      ];
+    });
+    setEquipoAAgregarId('');
+    setEstado('ACTIVO');
+  };
+
+  const handleQuitarElementoConectado = (itemId) => {
+    setElementosConectados((prev) => prev.filter((item) => String(item.id) !== String(itemId)));
+  };
+
+  // MODO ARTEFACTO: 100% exclusivo para artefactos/cargas de texto libre (sin equipos del sistema ni pendientes)
+  const renderArtefactosSection = () => {
+    const artefactosList = elementosConectados.filter((item) => item && item.esArtefacto);
+    return (
+      <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+            <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+            Artefactos / Cargas Alimentadas ({artefactosList.length})
+          </span>
+        </div>
+
+        {artefactosList.length > 0 ? (
+          <div className="max-h-48 overflow-y-auto pr-1 flex flex-wrap gap-1.5">
+            {artefactosList.map((item) => (
+              <div
+                key={item.id}
+                title={item.nombre}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs max-w-full bg-slate-900 border-slate-700 text-slate-200"
+              >
+                <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 font-mono text-[9px] font-bold uppercase shrink-0">
+                  Carga
+                </span>
+                <span className="truncate max-w-[200px] font-medium">{item.nombre}</span>
+                <button
+                  type="button"
+                  onClick={() => handleQuitarElementoConectado(item.id)}
+                  className="p-0.5 text-slate-400 hover:text-rose-400 rounded hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                  title="Quitar de este circuito"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="text-[11px] text-slate-500 italic py-1">
+            Aún no hay artefactos agregados. Escribe uno abajo y pulsa "+ Agregar artefacto".
+          </div>
+        )}
+
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            value={nuevoArtefactoInput}
+            onChange={(e) => setNuevoArtefactoInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleAgregarArtefactoRapido();
+              }
+            }}
+            placeholder="Ej. Aire Acondicionado 5 TR, Tomacorrientes..."
+            className="flex-1 min-w-0 px-3 py-2 text-xs border border-slate-700 rounded-lg bg-slate-900 text-white placeholder-slate-500 focus:ring-1 focus:ring-amber-500 focus:border-amber-500 focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={handleAgregarArtefactoRapido}
+            disabled={!nuevoArtefactoInput.trim()}
+            className="px-3 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-40 disabled:cursor-not-allowed border border-amber-500/40 text-amber-300 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+          >
+            + Agregar artefacto
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  // MODO ELEMENTO: Una sola sección unificada (Lista vinculados + 1 buscador + 1 botón "+ Crear equipo pendiente")
+  const renderElementosVinculadosSection = () => {
+    const vinculadosList = elementosConectados.filter((item) => item && !item.esArtefacto);
+    const linkedIds = new Set(vinculadosList.map((i) => String(i.id)));
+    const availableOptions = normalizedElementos
+      .filter((el) => !linkedIds.has(String(el.id)))
+      .map((el) => ({
+        value: el.id,
+        label: `${cleanElementName(el.nombre, el.id, el.simpleCode)} (${el.simpleCode})${el.tipo || el.tipoElemento ? ` • ${el.tipo || el.tipoElemento}` : ''}`
+      }));
+
+    return (
+      <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+            <Layers className="w-3.5 h-3.5 shrink-0" />
+            Elementos Vinculados a este Polo ({vinculadosList.length})
+          </span>
+          {resolvedProyectoId && (
+            <button
+              type="button"
+              onClick={() => setShowCreatePendingModal(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-[10px] font-bold transition-colors cursor-pointer shrink-0"
+            >
+              <PlusCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>+ Crear equipo pendiente</span>
+            </button>
+          )}
+        </div>
+
+        {/* 1. Lista de elementos vinculados */}
+        {vinculadosList.length > 0 ? (
+          <div className="max-h-48 overflow-y-auto pr-1 flex flex-wrap gap-1.5">
+            {vinculadosList.map((item) => (
+              <div
+                key={item.id}
+                title={item.codigo ? `${item.nombre} (${item.codigo}) • ${item.tipo || ''}` : item.nombre}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs max-w-full bg-amber-500/10 border-amber-500/30 text-amber-200"
+              >
+                {item.codigo && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono text-[10px] font-bold lowercase shrink-0">
+                    {item.codigo}
+                  </span>
+                )}
+                <span className="truncate max-w-[180px] font-medium">{item.nombre}</span>
+                {item.tipo && (
+                  <span className="text-[9px] text-slate-400 font-mono uppercase shrink-0">
+                    {item.tipo}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleQuitarElementoConectado(item.id)}
+                  className="p-0.5 text-slate-400 hover:text-rose-400 rounded hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                  title="Quitar de este circuito"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="text-[11px] text-slate-500 italic py-1">
+            Aún no hay elementos vinculados. Selecciona uno abajo o crea un equipo pendiente.
+          </div>
+        )}
+
+        {/* 2. Único buscador / selector de elementos registrados */}
+        <div>
+          <CustomCombobox
+            value={equipoAAgregarId}
+            onChange={(val) => handleAgregarEquipoRapido(val)}
+            allowCustom={false}
+            searchable={true}
+            placeholder="Buscar por nombre o ID corto (tab-1, ccm-1) para vincular..."
+            options={availableOptions}
+            inputClassName="min-h-[38px] text-xs font-sans"
+          />
+        </div>
+      </div>
+    );
+  };
+
   const handleSaveEquipment = (equipoName, tipoDestinoVal, extra = {}) => {
+    const finalEstado = extra.estado || estado;
+    const isReservaOEstadoLibre = finalEstado === 'RESERVA' || finalEstado === 'DISPONIBLE';
+    const isArtefactoMode = (extra.tipoDestino || tipoDestinoVal) === 'ARTEFACTO';
+
+    let finalElementosConectados = isReservaOEstadoLibre
+      ? []
+      : isArtefactoMode
+        ? elementosConectados.filter((item) => item && item.esArtefacto)
+        : [...elementosConectados];
     let finalTipoDestino = tipoDestinoVal || selectedTipoElementoDestino || 'SUB_TABLERO';
-    let finalDestinoId = selectedElementoDestinoId || extra.elementoDestinoId || extra.vinculadoId || selectedLink?.id || null;
+    let finalDestinoId = isArtefactoMode
+      ? null
+      : (selectedElementoDestinoId || extra.elementoDestinoId || extra.vinculadoId || selectedLink?.id || null);
+
+    if (!isReservaOEstadoLibre && finalElementosConectados.length === 0) {
+      if (!isArtefactoMode && finalDestinoId && !isCreatingNewProvisional) {
+        const matched = normalizedElementos.find((el) => String(el.id) === String(finalDestinoId));
+        if (matched) {
+          finalElementosConectados = [{
+            id: matched.id,
+            nombre: cleanElementName(matched.nombre, matched.id, matched.simpleCode),
+            codigo: matched.simpleCode || '',
+            tipo: matched.tipo || matched.tipoElemento || 'TABLERO',
+            esArtefacto: false
+          }];
+        }
+      } else if (equipoName && equipoName !== 'RESERVA' && equipoName !== 'DISPONIBLE') {
+        finalElementosConectados = [{
+          id: `art_${Date.now()}`,
+          nombre: normalizeText(equipoName),
+          codigo: '',
+          tipo: 'ARTEFACTO',
+          esArtefacto: true,
+          detalle: descArtefacto || ''
+        }];
+      }
+    }
+
+    const systemItems = isArtefactoMode ? [] : finalElementosConectados.filter((item) => !item.esArtefacto && item.id);
+    if (!isReservaOEstadoLibre && systemItems.length > 0) {
+      finalDestinoId = systemItems.map((item) => item.id).join(',');
+      if (!selectedTipoElementoDestino && systemItems[0]?.tipo) {
+        finalTipoDestino = systemItems[0].tipo === 'TABLERO' ? 'SUB_TABLERO' : 'ELEMENTO_VINCULADO';
+      }
+    } else if (isArtefactoMode) {
+      finalDestinoId = null;
+    }
 
     if (isCreatingNewProvisional) {
       finalTipoDestino = 'SUB_TABLERO_PENDIENTE';
     }
 
-    const finalEquipo = normalizeText(equipoName || extra.equipo || provisionalCustomName || rotulo || 'EQUIPO DE POTENCIA');
+    const summaryFromList = finalElementosConectados.length > 0
+      ? finalElementosConectados.map((item) => (item.codigo ? `${item.nombre} (${item.codigo})` : item.nombre)).join(' + ')
+      : '';
+
+    const finalEquipo = normalizeText(summaryFromList || equipoName || extra.equipo || provisionalCustomName || rotulo || 'EQUIPO DE POTENCIA');
 
     if (isTablero && !validation.isValid && validation.conflicts && validation.conflicts.length > 0) {
       validation.conflicts.forEach(conf => {
@@ -670,6 +987,8 @@ export const ModalEdicionCircuito = ({
 
     onSave(circuitData.id, {
       equipo: finalEquipo,
+      elementosConectados: finalElementosConectados,
+      destinos: finalElementosConectados,
       tipoDestino: extra.tipoDestino || finalTipoDestino,
       vinculadoId: finalDestinoId,
       elementoDestinoId: finalDestinoId,
@@ -724,9 +1043,19 @@ export const ModalEdicionCircuito = ({
   };
 
   const handleSaveArtefacto = () => {
-    const finalName = (nombreArtefacto || '').trim() || (estado === 'RESERVA' ? 'RESERVA' : 'CARGA DIRECTA');
+    const typedName = normalizeText(nombreArtefacto || '');
+    const artefactosOnly = elementosConectados.filter((i) => i && i.esArtefacto);
+    if (estado !== 'RESERVA' && typedName && artefactosOnly.length === 0) {
+      handleSaveEquipment(typedName, 'ARTEFACTO', { tipoDestino: 'ARTEFACTO', vinculadoId: null, elementoDestinoId: null });
+      return;
+    }
+    const finalName = artefactosOnly.length > 0
+      ? artefactosOnly.map((i) => i.nombre).join(' + ')
+      : (typedName || (estado === 'RESERVA' ? 'RESERVA' : 'CARGA DIRECTA'));
     handleSaveEquipment(finalName, estado === 'RESERVA' ? 'RESERVA' : 'ARTEFACTO', {
-      tipoDestino: estado === 'RESERVA' ? 'RESERVA' : 'ARTEFACTO'
+      tipoDestino: estado === 'RESERVA' ? 'RESERVA' : 'ARTEFACTO',
+      vinculadoId: null,
+      elementoDestinoId: null
     });
   };
 
@@ -776,6 +1105,20 @@ export const ModalEdicionCircuito = ({
   };
 
   const handleSaveVinculo = (linkElement) => {
+    if (isTablero && !linkElement) {
+      const vinculadosOnly = elementosConectados.filter((item) => item && !item.esArtefacto);
+      if (vinculadosOnly.length > 0) {
+        const names = vinculadosOnly.map((i) => (i.codigo ? `${i.nombre} (${i.codigo})` : i.nombre)).join(' + ');
+        const ids = vinculadosOnly.map((i) => i.id).join(',');
+        const firstType = vinculadosOnly[0]?.tipo || 'TABLERO';
+        handleSaveEquipment(names, firstType === 'TABLERO' ? 'SUB_TABLERO' : 'ELEMENTO_VINCULADO', {
+          vinculadoId: ids,
+          elementoDestinoId: ids,
+          tipoElementoDestino: firstType
+        });
+        return;
+      }
+    }
     if (isMultiSelect) {
       if (selectedLinks.length === 0) return customAlert('Por favor, selecciona al menos un elemento para vincular.');
       const names = selectedLinks.map(el => `${cleanElementName(el.nombre, el.id, el.simpleCode || el.codigo)} (${el.simpleCode || getSimpleElementCode(el, el.tipo || 'SUB_TABLERO')})`).join(', ');
@@ -1286,9 +1629,11 @@ export const ModalEdicionCircuito = ({
               </div>
 
               <div className="space-y-4">
+                {renderArtefactosSection()}
+
                 <div>
                   <label className="block text-xs font-bold text-slate-300 mb-1">
-                    Nombre del Equipo / Artefacto
+                    Nombre / Resumen del Circuito (opcional si ya agregaste arriba)
                   </label>
                   <input
                     type="text"
@@ -1402,6 +1747,7 @@ export const ModalEdicionCircuito = ({
                   <span>Revertir a Reserva</span>
                 </button>
                 <button
+                  type="button"
                   onClick={handleSaveArtefacto}
                   disabled={isTablero && !validation.isValid}
                   className="flex-1 px-6 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-black text-sm shadow-md transition-colors cursor-pointer"
@@ -2244,100 +2590,106 @@ export const ModalEdicionCircuito = ({
           {/* ============================================================== */}
           {step === 'VINCULAR_EXISTENTE' && (
             <div className="space-y-4">
-              {renderUniversalElementSelector()}
+              {isTablero ? (
+                renderElementosVinculadosSection()
+              ) : (
+                <>
+                  {renderUniversalElementSelector()}
 
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                  <label className="block text-xs font-bold text-slate-300">
-                    {isMultiSelect ? 'O Buscar Elemento(s) en el Proyecto' : 'O Buscar por Texto / ID en el Proyecto'}
-                  </label>
-                  {resolvedProyectoId && (
-                    <button
-                      type="button"
-                      onClick={() => setShowCreatePendingModal(true)}
-                      className="px-3 py-1.5 rounded-xl bg-orange-500/20 hover:bg-orange-500/30 border border-orange-500/50 text-orange-300 hover:text-orange-200 text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
-                    >
-                      <PlusCircle className="w-3.5 h-3.5" />
-                      <span>+ Crear equipo pendiente</span>
-                    </button>
-                  )}
-                </div>
-                {isMultiSelect && (
-                  <p className="text-[11px] text-amber-400 font-semibold mb-2">
-                    ✓ Puedes seleccionar varios elementos alimentados por esta acometida secundaria.
-                  </p>
-                )}
-                <div className="relative">
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      if (!isMultiSelect) setSelectedLink(null);
-                    }}
-                    placeholder="Buscar por ID simple (med-1, tra-1, tab-2) o nombre..."
-                    className="w-full pl-10 pr-4 py-2 border border-slate-700 rounded-lg bg-slate-950 text-white focus:ring-2 focus:ring-amber-500 focus:outline-none text-sm"
-                  />
-                  <Search className="w-5 h-5 absolute left-3 top-2.5 text-slate-500" />
-                </div>
-              </div>
-
-              <div className="border border-slate-800 rounded-lg max-h-48 overflow-y-auto divide-y divide-slate-800 bg-slate-950">
-                {filteredElements.length > 0 ? (
-                  filteredElements.map((el) => {
-                    const isSelected = isMultiSelect
-                      ? selectedLinks.some(item => item.id === el.id)
-                      : selectedLink?.id === el.id || selectedElementoDestinoId === el.id;
-
-                    return (
-                      <button
-                        key={el.id}
-                        type="button"
-                        onClick={() => {
-                          if (isMultiSelect) {
-                            if (selectedLinks.some(item => item.id === el.id)) {
-                              setSelectedLinks(selectedLinks.filter(item => item.id !== el.id));
-                            } else {
-                              setSelectedLinks([...selectedLinks, el]);
-                            }
-                          } else {
-                            setSelectedLink(el);
-                            setSelectedElementoDestinoId(el.id);
-                            setSelectedTipoElementoDestino(el.tipo || el.tipoElemento || 'TABLERO');
-                            setSearchQuery(cleanElementName(el.nombre, el.id, el.simpleCode));
-                          }
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                      <label className="block text-xs font-bold text-slate-300">
+                        {isMultiSelect ? 'O Buscar Elemento(s) en el Proyecto' : 'O Buscar por Texto / ID en el Proyecto'}
+                      </label>
+                      {resolvedProyectoId && (
+                        <button
+                          type="button"
+                          onClick={() => setShowCreatePendingModal(true)}
+                          className="px-3 py-1.5 rounded-xl bg-orange-500/20 hover:bg-orange-500/30 border border-orange-500/50 text-orange-300 hover:text-orange-200 text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                        >
+                          <PlusCircle className="w-3.5 h-3.5" />
+                          <span>+ Crear equipo pendiente</span>
+                        </button>
+                      )}
+                    </div>
+                    {isMultiSelect && (
+                      <p className="text-[11px] text-amber-400 font-semibold mb-2">
+                        ✓ Puedes seleccionar varios elementos alimentados por esta acometida secundaria.
+                      </p>
+                    )}
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => {
+                          setSearchQuery(e.target.value);
+                          if (!isMultiSelect) setSelectedLink(null);
                         }}
-                        className={`w-full text-left px-4 py-2.5 text-sm hover:bg-slate-900 flex justify-between items-center transition-colors cursor-pointer ${
-                          isSelected ? 'bg-amber-500/10 hover:bg-amber-500/15' : ''
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          {isMultiSelect && (
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              onChange={() => {}}
-                              className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
-                            />
-                          )}
-                          <div>
-                            <p className="font-semibold text-slate-200">{cleanElementName(el.nombre, el.id, el.simpleCode)}</p>
-                            <p className="text-[10px] text-amber-500 font-mono">
-                              <span className="lowercase">{el.simpleCode}</span>
-                              {el.tipo || el.tipoElemento ? ` • [${el.tipo || el.tipoElemento}]` : ''}
-                            </p>
-                          </div>
-                        </div>
-                        {isSelected && <Check className="w-4 h-4 text-amber-500" />}
-                      </button>
-                    );
-                  })
-                ) : (
-                  <div className="p-4 text-center text-xs text-slate-400">
-                    No se encontraron elementos con ese nombre.
+                        placeholder="Buscar por ID simple (med-1, tra-1, tab-2) o nombre..."
+                        className="w-full pl-10 pr-4 py-2 border border-slate-700 rounded-lg bg-slate-950 text-white focus:ring-2 focus:ring-amber-500 focus:outline-none text-sm"
+                      />
+                      <Search className="w-5 h-5 absolute left-3 top-2.5 text-slate-500" />
+                    </div>
                   </div>
-                )}
-              </div>
+
+                  <div className="border border-slate-800 rounded-lg max-h-48 overflow-y-auto divide-y divide-slate-800 bg-slate-950">
+                    {filteredElements.length > 0 ? (
+                      filteredElements.map((el) => {
+                        const isSelected = isMultiSelect
+                          ? selectedLinks.some(item => item.id === el.id)
+                          : selectedLink?.id === el.id || selectedElementoDestinoId === el.id;
+
+                        return (
+                          <button
+                            key={el.id}
+                            type="button"
+                            onClick={() => {
+                              if (isMultiSelect) {
+                                if (selectedLinks.some(item => item.id === el.id)) {
+                                  setSelectedLinks(selectedLinks.filter(item => item.id !== el.id));
+                                } else {
+                                  setSelectedLinks([...selectedLinks, el]);
+                                }
+                              } else {
+                                setSelectedLink(el);
+                                setSelectedElementoDestinoId(el.id);
+                                setSelectedTipoElementoDestino(el.tipo || el.tipoElemento || 'TABLERO');
+                                setSearchQuery(cleanElementName(el.nombre, el.id, el.simpleCode));
+                              }
+                            }}
+                            className={`w-full text-left px-4 py-2.5 text-sm hover:bg-slate-900 flex justify-between items-center transition-colors cursor-pointer ${
+                              isSelected ? 'bg-amber-500/10 hover:bg-amber-500/15' : ''
+                            }`}
+                          >
+                            <div className="flex items-center gap-3">
+                              {isMultiSelect && (
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  onChange={() => {}}
+                                  className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
+                                />
+                              )}
+                              <div>
+                                <p className="font-semibold text-slate-200">{cleanElementName(el.nombre, el.id, el.simpleCode)}</p>
+                                <p className="text-[10px] text-amber-500 font-mono">
+                                  <span className="lowercase">{el.simpleCode}</span>
+                                  {el.tipo || el.tipoElemento ? ` • [${el.tipo || el.tipoElemento}]` : ''}
+                                </p>
+                              </div>
+                            </div>
+                            {isSelected && <Check className="w-4 h-4 text-amber-500" />}
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <div className="p-4 text-center text-xs text-slate-400">
+                        No se encontraron elementos con ese nombre.
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
 
               {/* Parámetros Eléctricos del Alimentador */}
               <div className="bg-slate-950/80 p-3.5 border border-slate-800 rounded-xl space-y-3 font-sans">
@@ -2381,12 +2733,17 @@ export const ModalEdicionCircuito = ({
                   </button>
                 )}
                 <button
+                  type="button"
                   onClick={() => handleSaveVinculo()}
-                  disabled={(isMultiSelect ? selectedLinks.length === 0 : (!selectedLink && !selectedElementoDestinoId)) || (isTablero && !validation.isValid)}
+                  disabled={(isTablero
+                    ? (elementosConectados.filter((i) => i && !i.esArtefacto).length === 0 && !selectedLink && !selectedElementoDestinoId)
+                    : (isMultiSelect ? selectedLinks.length === 0 : (!selectedLink && !selectedElementoDestinoId))) || (isTablero && !validation.isValid)}
                   className="px-6 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-black text-sm shadow-md transition-colors flex-1 cursor-pointer"
                 >
                   {isTablero && !validation.isValid
                     ? 'Resolver Conflicto de Polos para Guardar'
+                    : isTablero
+                    ? `Vincular ${elementosConectados.filter((i) => i && !i.esArtefacto).length || 1} Elemento(s) y Guardar`
                     : isMultiSelect
                     ? `Vincular ${selectedLinks.length} Elemento${selectedLinks.length === 1 ? '' : 's'} y Guardar`
                     : 'Vincular y Guardar'}
@@ -2641,6 +2998,19 @@ export const ModalEdicionCircuito = ({
                 simpleCode
               };
               setExtraCreatedElements((prev) => [...prev, wrapped]);
+              setElementosConectados((prev) => {
+                if (prev.some((x) => !x.esArtefacto && String(x.id) === String(wrapped.id))) return prev;
+                return [
+                  ...prev,
+                  {
+                    id: wrapped.id,
+                    nombre: cleanElementName(wrapped.nombre, wrapped.id, simpleCode),
+                    codigo: simpleCode,
+                    tipo,
+                    esArtefacto: false
+                  }
+                ];
+              });
               if (isMultiSelect) {
                 setSelectedLinks((prev) =>
                   prev.some((x) => String(x.id) === String(wrapped.id)) ? prev : [...prev, wrapped]

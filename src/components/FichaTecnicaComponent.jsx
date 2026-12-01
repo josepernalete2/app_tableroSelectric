@@ -21,6 +21,7 @@ import MetrologiaElectricaSection from './MetrologiaElectricaSection';
 import DualPhotoUploader from './DualPhotoUploader';
 import TensionNominalInput from './TensionNominalInput';
 import CustomCombobox from './CustomCombobox';
+import BannerIncongruenciasElemento from './BannerIncongruenciasElemento';
 import { 
   TENSIONES_COVENIN_159_BT, 
   TENSIONES_COVENIN_159_MT, 
@@ -518,6 +519,7 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
     >
       
       {/* Botones de control superior (Ocultos en impresión) */}
+      <BannerIncongruenciasElemento elementoId={elementoData?.id} />
       <div className="flex justify-between items-center no-print">
         <div className="flex items-center gap-2">
           {renderBadge()}

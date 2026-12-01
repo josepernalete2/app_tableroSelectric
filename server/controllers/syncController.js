@@ -1550,18 +1550,44 @@ async function limpiarReferenciaHijoEnPadreAnterior(prevParentId, childId, child
       const nextCircuits = dt.circuits.map((c) => {
         if (!c) return c;
         const destId = c.elementoDestinoId || c.vinculadoId;
-        if (destId && String(destId) === String(childId)) {
-          changed = true;
+        const destIds = destId ? String(destId).split(',').map((s) => s.trim()).filter(Boolean) : [];
+        const hasChildInIds = destIds.includes(String(childId));
+        const rawLista = Array.isArray(c.elementosConectados)
+          ? c.elementosConectados
+          : (Array.isArray(c.destinos) ? c.destinos : []);
+        const hasChildInList = rawLista.some((item) => item && !item.esArtefacto && String(item.id) === String(childId));
+
+        if (!hasChildInIds && !hasChildInList) return c;
+
+        changed = true;
+        const remainingIds = destIds.filter((id) => id !== String(childId));
+        const remainingList = rawLista.filter((item) => !item || item.esArtefacto || String(item.id) !== String(childId));
+
+        if (remainingIds.length === 0 && remainingList.length === 0) {
           return {
             ...c,
             elementoDestinoId: null,
             vinculadoId: null,
+            elementosConectados: [],
+            destinos: [],
             tipoDestino: 'RESERVA',
             equipo: 'RESERVA',
             estado: 'reserva'
           };
         }
-        return c;
+
+        const nextSummary = remainingList.length > 0
+          ? remainingList.map((i) => (i.codigo ? `${i.nombre} (${i.codigo})` : i.nombre)).join(' + ')
+          : c.equipo;
+
+        return {
+          ...c,
+          elementoDestinoId: remainingIds.length > 0 ? remainingIds.join(',') : null,
+          vinculadoId: remainingIds.length > 0 ? remainingIds.join(',') : null,
+          elementosConectados: remainingList,
+          destinos: remainingList,
+          equipo: nextSummary
+        };
       });
       if (changed) dt.circuits = nextCircuits;
     }

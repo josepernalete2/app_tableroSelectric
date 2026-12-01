@@ -39,6 +39,7 @@ import ElementQuickPreviewModal from './ElementQuickPreviewModal';
 import MetrologiaElectricaSection from './MetrologiaElectricaSection';
 import DualPhotoUploader from './DualPhotoUploader';
 import CustomCombobox from './CustomCombobox';
+import BannerIncongruenciasElemento from './BannerIncongruenciasElemento';
 import { 
   TENSIONES_COVENIN_159_BT, 
   TENSIONES_COVENIN_TODAS, 
@@ -623,6 +624,7 @@ export default function TransferComponent({
       {/* ========================================================================= */}
       {/* 1. BARRA DE HERRAMIENTAS Y ACCIONES SUPERIORES (NO PRINT) */}
       {/* ========================================================================= */}
+      <BannerIncongruenciasElemento elementoId={data?.id} />
       <div className="flex flex-wrap items-center justify-between gap-4 no-print bg-slate-950/80 backdrop-blur-md p-4 rounded-2xl border border-slate-800 shadow-xl">
         <div className="flex items-center gap-3">
           <div className="p-2.5 bg-gradient-to-br from-amber-500/20 to-amber-600/10 border border-amber-500/30 rounded-xl">

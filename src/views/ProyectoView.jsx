@@ -17,6 +17,7 @@ import SelectorAlimentadorJerarquico from '../components/SelectorAlimentadorJera
 import AvanceProgressBar from '../components/AvanceProgressBar';
 import ElementoCardActions from '../components/ElementoCardActions';
 import CustomCombobox from '../components/CustomCombobox';
+import { detectarIncongruenciasProyecto } from '../utils/auditoriaIncongruencias';
 import { 
   ArrowLeft, 
   Layers, 
@@ -134,6 +135,28 @@ export const ProyectoView = () => {
 
   const company = companies.find((c) => c.id === companyId);
   const proyecto = company?.proyectos?.find((p) => p.id === proyectoId);
+
+  const incongruenciasProyecto = useMemo(
+    () => (proyecto ? detectarIncongruenciasProyecto(proyecto) : []),
+    [proyecto]
+  );
+
+  const incongruenciasByElementId = useMemo(() => {
+    const map = new Map();
+    incongruenciasProyecto.forEach((alerta) => {
+      if (alerta.elementoA?.id) {
+        const k = String(alerta.elementoA.id);
+        if (!map.has(k)) map.set(k, []);
+        map.get(k).push(alerta);
+      }
+      if (alerta.elementoB?.id) {
+        const k = String(alerta.elementoB.id);
+        if (!map.has(k)) map.set(k, []);
+        map.get(k).push(alerta);
+      }
+    });
+    return map;
+  }, [incongruenciasProyecto]);
 
   const { confirm, alert: customAlert } = useConfirm();
 
@@ -1389,6 +1412,19 @@ export const ProyectoView = () => {
               {/* Grupo 1: Generar Informes */}
               <div className="flex items-center bg-slate-950 border border-slate-800 p-1.5 rounded-xl gap-1">
                 <button
+                  type="button"
+                  onClick={() => useStore.getState().setPanelConflictosOpen(true)}
+                  className={`font-bold transition-all px-3 py-2 rounded-lg flex items-center gap-1.5 h-9 text-xs cursor-pointer shadow-sm border shrink-0 whitespace-nowrap ${
+                    incongruenciasProyecto.length > 0
+                      ? 'bg-rose-500/20 border-rose-500/50 text-rose-300 hover:bg-rose-500/30'
+                      : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
+                  }`}
+                  title={incongruenciasProyecto.length > 0 ? 'Ver incongruencias detectadas en el proyecto' : 'Sin incongruencias topológicas'}
+                >
+                  <AlertTriangle className={`w-3.5 h-3.5 shrink-0 ${incongruenciasProyecto.length > 0 ? 'text-rose-400' : 'text-emerald-400'}`} />
+                  <span>{incongruenciasProyecto.length > 0 ? `Alertas (${incongruenciasProyecto.length})` : 'Sin incongruencias'}</span>
+                </button>
+                <button
                   onClick={() => navigate(`/empresa/${companyId}/proyecto/${proyectoId}/informe`)}
                   className="bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-bold transition-all px-3 py-2 rounded-lg flex items-center gap-1.5 h-9 text-xs cursor-pointer shadow-md"
                   title="Generar Informe Técnico PDF completo"
@@ -2330,6 +2366,21 @@ export const ProyectoView = () => {
                             <div className="pt-0.5">
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-orange-500/20 text-orange-300 border border-orange-500/50">
                                 <Clock className="w-3 h-3" /> PENDIENTE
+                              </span>
+                            </div>
+                          )}
+                          {incongruenciasByElementId.has(String(item.id)) && (
+                            <div className="pt-0.5">
+                              <span
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  useStore.getState().setPanelConflictosOpen(true);
+                                }}
+                                title="Pulsa para revisar las incongruencias de este elemento"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-rose-500/20 text-rose-300 border border-rose-500/50 cursor-pointer hover:bg-rose-500/30"
+                              >
+                                <AlertTriangle className="w-3 h-3" />
+                                {incongruenciasByElementId.get(String(item.id)).length} {incongruenciasByElementId.get(String(item.id)).length === 1 ? 'Alerta' : 'Alertas'}
                               </span>
                             </div>
                           )}

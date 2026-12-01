@@ -25,6 +25,7 @@ import ModalEdicionCircuito from './ModalEdicionCircuito';
 import ModalEditarIdElemento from './ModalEditarIdElemento';
 import SelectorAlimentadorJerarquico from './SelectorAlimentadorJerarquico';
 import DualPhotoUploader from './DualPhotoUploader';
+import BannerIncongruenciasElemento from './BannerIncongruenciasElemento';
 import useStore, { getElementCode, cleanElementName } from '../store/useStore';
 
 export default function CcmComponent({ ccmData, onUpdate, readOnly, elementosCreados = [] }) {
@@ -304,6 +305,7 @@ export default function CcmComponent({ ccmData, onUpdate, readOnly, elementosCre
     >
       
       {/* Encabezado General */}
+      <BannerIncongruenciasElemento elementoId={ccmData?.id} />
       <div className="tablero-header-bar flex flex-col md:flex-row print:flex-row justify-between items-start md:items-center print:items-center gap-4 print:gap-2 pb-6 print:p-2 border-b border-slate-800 print:border-2 print:border-slate-900 print:rounded-xs">
         <div>
           <span className="text-[10px] print:text-[8.5px] text-amber-500 font-extrabold uppercase tracking-widest print:text-slate-800">
