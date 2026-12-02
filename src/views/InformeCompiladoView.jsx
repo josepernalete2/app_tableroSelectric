@@ -10,13 +10,15 @@ import useStore, {
   isPlaceholderHierarchyValue
 } from '../store/useStore';
 import { calcularPotenciaEstimadaTablero } from '../utils/potenciaTablero';
+import { calcularCensoCarga } from '../utils/calculoCensoCarga';
 import TableroComponent from '../components/TableroComponent';
 import FichaTecnicaComponent from '../components/FichaTecnicaComponent';
 import TransferComponent from '../components/TransferComponent';
 import SubestacionComponent from '../components/SubestacionComponent';
 import PuntoMedicionComponent from '../components/PuntoMedicionComponent';
 import CcmComponent from '../components/CcmComponent';
-import DiagramaUnifilarBlueprint from '../components/DiagramaUnifilarBlueprint';
+import DiagramaUnifilarBlueprint, { getSavedDiagramCrop } from '../components/DiagramaUnifilarBlueprint';
+import { printUnifilarA4Landscape } from '../components/ModalDiagramaUnifilar';
 import {
   ArrowLeft,
   Printer,
@@ -1641,11 +1643,30 @@ export default function InformeCompiladoView() {
               Arquitectura unifilar y matriz de alimentación eléctrica trazando el flujo aguas arriba y aguas abajo entre fuentes principales, transferencias y paneles:
             </p>
 
-            <div className="w-full bg-white text-black rounded-xl shadow-sm border border-slate-200 print:border-slate-400 p-2 overflow-x-auto break-inside-avoid">
+            <div className="flex flex-wrap items-center justify-between gap-2 no-print">
+              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                getSavedDiagramCrop(proyectoId)
+                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                  : 'bg-slate-900 border-slate-700 text-slate-300'
+              }`}>
+                {getSavedDiagramCrop(proyectoId) ? 'Encuadre Personalizado' : 'Encuadre Automático'}
+              </span>
+              <button
+                type="button"
+                onClick={() => printUnifilarA4Landscape({ companyName: company.nombre, projectName: proyecto.nombre })}
+                className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Imprimir Plano en Hoja Horizontal (A4)</span>
+              </button>
+            </div>
+
+            <div className="w-full bg-white text-black rounded-xl shadow-sm border border-slate-200 print:border-slate-400 p-2 overflow-hidden break-inside-avoid">
               <DiagramaUnifilarBlueprint
                 elementos={diagramElementos}
                 companyName={company.nombre}
                 projectName={proyecto.nombre}
+                proyectoId={proyectoId}
                 interactive={false}
               />
             </div>
@@ -2019,6 +2040,46 @@ export default function InformeCompiladoView() {
             );
           })}
         </div>
+
+        {/* ================= RESUMEN DE CENSOS DE CARGA (SI EXISTEN) ================= */}
+        {Array.isArray(proyecto?.censosCarga) && proyecto.censosCarga.filter((c) => !c?.deletedAt).length > 0 && (
+          <div className="py-4 px-4 md:px-6 space-y-3 print:py-2 print:px-0 break-inside-avoid">
+            <div className="border-b border-slate-800 pb-2 print:border-slate-300">
+              <h2 className="text-base font-bold uppercase tracking-wider text-amber-500 print:text-slate-950 flex items-center gap-2">
+                <Zap className="w-4 h-4 text-amber-500" /> Resumen de Censos de Carga Eléctrica
+              </h2>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[11px] text-left border border-slate-800 print:border-slate-300">
+                <thead className="bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-400 print:bg-slate-100 print:text-slate-800">
+                  <tr>
+                    <th className="p-2.5 border-b border-slate-800 print:border-slate-300">Censo</th>
+                    <th className="p-2.5 border-b border-slate-800 print:border-slate-300">Perfil</th>
+                    <th className="p-2.5 border-b border-slate-800 print:border-slate-300 text-right">Carga Instalada</th>
+                    <th className="p-2.5 border-b border-slate-800 print:border-slate-300 text-right">kWh/día</th>
+                    <th className="p-2.5 border-b border-slate-800 print:border-slate-300 text-right">kWh/mes</th>
+                    <th className="p-2.5 border-b border-slate-800 print:border-slate-300 text-right">kVA a Contratar</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800 print:divide-slate-300">
+                  {proyecto.censosCarga.filter((c) => !c?.deletedAt).map((c) => {
+                    const calc = c.resumenCalculado && typeof c.resumenCalculado === 'object' ? c.resumenCalculado : calcularCensoCarga(c);
+                    return (
+                      <tr key={c.id}>
+                        <td className="p-2.5 font-bold text-slate-100 print:text-slate-900">{c.nombre}</td>
+                        <td className="p-2.5 font-mono text-slate-300 print:text-slate-700">{c.perfil || 'RESIDENCIAL'}</td>
+                        <td className="p-2.5 text-right font-mono">{calc.totalKw ?? 0} kW ({calc.totalWatts ?? 0} W)</td>
+                        <td className="p-2.5 text-right font-mono">{calc.totalKwhDia ?? 0}</td>
+                        <td className="p-2.5 text-right font-mono">{calc.totalKwhMes ?? 0}</td>
+                        <td className="p-2.5 text-right font-mono font-bold text-amber-400 print:text-slate-950">{calc.kvaAContratar ?? 0} kVA</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         {/* ================= SECCIÓN 6: CONCLUSIONES Y RESUMEN DE RECOMENDACIONES ================= */}
         <div className="page-break py-6 px-4 md:px-6 space-y-6 print:py-2 print:px-0">

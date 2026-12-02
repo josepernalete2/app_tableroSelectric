@@ -1,17 +1,135 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import { ZoomIn, ZoomOut, RotateCcw, Link2, Maximize, Sparkles } from 'lucide-react';
+import { ZoomIn, ZoomOut, RotateCcw, Maximize, Sparkles, Crop, Check, X } from 'lucide-react';
 import useStore, { getElementCode } from '../store/useStore';
+
+const CROP_STORAGE_PREFIX = 'selectric_unifilar_crop_';
+
+export function getSavedDiagramCrop(proyectoId) {
+  if (!proyectoId || typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(`${CROP_STORAGE_PREFIX}${proyectoId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      Number.isFinite(Number(parsed.x)) &&
+      Number.isFinite(Number(parsed.y)) &&
+      Number(parsed.width) > 40 &&
+      Number(parsed.height) > 40
+    ) {
+      return {
+        x: Number(parsed.x),
+        y: Number(parsed.y),
+        width: Number(parsed.width),
+        height: Number(parsed.height)
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function saveDiagramCrop(proyectoId, crop) {
+  if (!proyectoId || !crop || typeof window === 'undefined') return;
+  const clean = {
+    x: Math.round(Number(crop.x)),
+    y: Math.round(Number(crop.y)),
+    width: Math.max(120, Math.round(Number(crop.width))),
+    height: Math.max(100, Math.round(Number(crop.height)))
+  };
+  try {
+    window.localStorage.setItem(`${CROP_STORAGE_PREFIX}${proyectoId}`, JSON.stringify(clean));
+    window.dispatchEvent(new CustomEvent('unifilar_crop_updated', { detail: { proyectoId, crop: clean } }));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function clearDiagramCrop(proyectoId) {
+  if (!proyectoId || typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(`${CROP_STORAGE_PREFIX}${proyectoId}`);
+    window.dispatchEvent(new CustomEvent('unifilar_crop_updated', { detail: { proyectoId, crop: null } }));
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Calcula el Bounding Box exacto de los nodos reales y badges de emergencia,
+ * excluyendo la rejilla de fondo (cad-grid) y el lienzo vacío.
+ */
+export function computeDiagramBounds(nodes = [], getNodeCoords, emergencyLinks = []) {
+  if (!Array.isArray(nodes) || nodes.length === 0 || typeof getNodeCoords !== 'function') {
+    return { minX: 0, minY: 0, maxX: 800, maxY: 500, width: 800, height: 500, cx: 400, cy: 250 };
+  }
+
+  let rawMinX = Infinity;
+  let rawMaxX = -Infinity;
+  let rawMinY = Infinity;
+  let rawMaxY = -Infinity;
+
+  nodes.forEach((n) => {
+    const pos = getNodeCoords(n.id);
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return;
+    rawMinX = Math.min(rawMinX, pos.x - 95);
+    rawMaxX = Math.max(rawMaxX, pos.x + 95);
+    rawMinY = Math.min(rawMinY, pos.y - 45);
+    rawMaxY = Math.max(rawMaxY, pos.y + 58);
+  });
+
+  (emergencyLinks || []).forEach((link) => {
+    const gen = getNodeCoords(link.sourceId);
+    const ats = getNodeCoords(link.targetId);
+    if (!gen || !ats) return;
+    const midX = (gen.x + ats.x) / 2;
+    const midY = (gen.y + ats.y) / 2;
+    if (Number.isFinite(midX) && Number.isFinite(midY)) {
+      rawMinX = Math.min(rawMinX, midX - 45);
+      rawMaxX = Math.max(rawMaxX, midX + 45);
+      rawMinY = Math.min(rawMinY, midY - 16);
+      rawMaxY = Math.max(rawMaxY, midY + 16);
+    }
+  });
+
+  if (!Number.isFinite(rawMinX) || !Number.isFinite(rawMaxX)) {
+    return { minX: 0, minY: 0, maxX: 800, maxY: 500, width: 800, height: 500, cx: 400, cy: 250 };
+  }
+
+  const padX = 65;
+  const padY = 55;
+  const minX = Math.floor(rawMinX - padX);
+  const minY = Math.floor(rawMinY - padY);
+  const maxX = Math.ceil(rawMaxX + padX);
+  const maxY = Math.ceil(rawMaxY + padY);
+  const width = Math.max(240, maxX - minX);
+  const height = Math.max(180, maxY - minY);
+
+  return {
+    minX,
+    minY,
+    maxX,
+    maxY,
+    width,
+    height,
+    cx: (minX + maxX) / 2,
+    cy: (minY + maxY) / 2
+  };
+}
 
 export default function DiagramaUnifilarBlueprint({ 
   elementos = [], 
   companyName = 'EMPRESA', 
-  projectName = 'PROYECTO', 
+  projectName = 'PROYECTO',
+  proyectoId = null,
   interactive = false,
   selectedNodeId = null,
   onNodeSelect = null
 }) {
   const containerRef = useRef(null);
   const { updateElementoUnifilar } = useStore();
+  const resolvedProyectoId = proyectoId || elementos?.[0]?.proyectoId || null;
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -23,6 +141,26 @@ export default function DiagramaUnifilarBlueprint({
   const [dragStartMouse, setDragStartMouse] = useState({ x: 0, y: 0 });
   const [dragStartNodePos, setDragStartNodePos] = useState({ x: 0, y: 0 });
   const [tempNodePositions, setTempNodePositions] = useState({}); // { [nodeId]: { x, y } }
+
+  // Estados del Marco de Encuadre / Recorte tipo Screenshot
+  const [isCropMode, setIsCropMode] = useState(false);
+  const [savedCrop, setSavedCrop] = useState(() => getSavedDiagramCrop(resolvedProyectoId));
+  const [draftCrop, setDraftCrop] = useState(null);
+  const [cropDragState, setCropDragState] = useState(null);
+
+  useEffect(() => {
+    setSavedCrop(getSavedDiagramCrop(resolvedProyectoId));
+  }, [resolvedProyectoId]);
+
+  useEffect(() => {
+    const onCropUpdate = (e) => {
+      if (!e.detail || String(e.detail.proyectoId) === String(resolvedProyectoId)) {
+        setSavedCrop(e.detail?.crop ?? getSavedDiagramCrop(resolvedProyectoId));
+      }
+    };
+    window.addEventListener('unifilar_crop_updated', onCropUpdate);
+    return () => window.removeEventListener('unifilar_crop_updated', onCropUpdate);
+  }, [resolvedProyectoId]);
 
   // 1. Procesar jerarquía, enlaces SSOT y fuentes de emergencia para ATS
   const { nodes, levels, maxNodesInLevel, depth, emergencyLinks } = useMemo(() => {
@@ -347,41 +485,36 @@ export default function DiagramaUnifilarBlueprint({
     return autoLayoutCoords[nodeId] || { x: 200, y: 200 };
   }, [tempNodePositions, nodes, autoLayoutCoords]);
 
-  // Encajar todo (Fit to Screen) calculando bounding box exacto de los nodos visibles
-  const handleFitToScreen = useCallback((overrideCoordsMap = null) => {
+  // Bounding box real de los nodos y badges (sin rejilla)
+  const contentBounds = useMemo(
+    () => computeDiagramBounds(nodes, getNodeCoords, emergencyLinks),
+    [nodes, getNodeCoords, emergencyLinks]
+  );
+
+  // Encajar todo (Centrar todo) usando el bounding box real o el marco de encuadre
+  const handleFitToScreen = useCallback((overrideCoordsMap = null, customBounds = null) => {
     if (!interactive || !containerRef.current || nodes.length === 0) return;
     const rect = containerRef.current.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
 
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
+    const bounds = customBounds || (
+      overrideCoordsMap
+        ? computeDiagramBounds(nodes, (id) => getNodeCoords(id, overrideCoordsMap), emergencyLinks)
+        : contentBounds
+    );
 
-    nodes.forEach((n) => {
-      const pos = getNodeCoords(n.id, overrideCoordsMap);
-      minX = Math.min(minX, pos.x - 120);
-      maxX = Math.max(maxX, pos.x + 120);
-      minY = Math.min(minY, pos.y - 80);
-      maxY = Math.max(maxY, pos.y + 95);
-    });
-
-    if (!Number.isFinite(minX) || !Number.isFinite(maxX)) return;
-
-    const bboxW = Math.max(280, maxX - minX);
-    const bboxH = Math.max(220, maxY - minY);
-    const availW = Math.max(200, rect.width - 48);
+    const bboxW = Math.max(240, bounds.width);
+    const bboxH = Math.max(180, bounds.height);
+    const availW = Math.max(200, rect.width - 56);
     const availH = Math.max(200, rect.height - 96);
-    const nextZoom = Math.min(1.5, Math.max(0.22, Math.min(availW / bboxW, availH / bboxH)));
+    const nextZoom = Math.min(1.45, Math.max(0.18, Math.min(availW / bboxW, availH / bboxH)));
 
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
-    const nextPanX = (width / 2 - cx) * nextZoom;
-    const nextPanY = (height / 2 - cy) * nextZoom;
+    const nextPanX = (width / 2 - bounds.cx) * nextZoom;
+    const nextPanY = (height / 2 - bounds.cy) * nextZoom;
 
     setZoom(nextZoom);
     setPan({ x: nextPanX, y: nextPanY });
-  }, [interactive, nodes, getNodeCoords, width, height]);
+  }, [interactive, nodes, getNodeCoords, emergencyLinks, contentBounds, width, height]);
 
   // Organizar automáticamente (Auto-Layout jerárquico limpio + Fit to Screen)
   const handleAutoOrganize = useCallback(() => {
@@ -416,33 +549,87 @@ export default function DiagramaUnifilarBlueprint({
   const didInitialFitRef = useRef(false);
   useEffect(() => {
     if (!interactive || !containerRef.current) return;
-    if (!didInitialFitRef.current && nodes.length > 0) {
+    if (nodes.length === 0) {
+      didInitialFitRef.current = false;
+      return;
+    }
+    if (!didInitialFitRef.current) {
       didInitialFitRef.current = true;
       const timer = setTimeout(() => handleFitToScreen(), 40);
       return () => clearTimeout(timer);
     }
   }, [interactive, nodes.length, handleFitToScreen]);
 
+  const activeDragRef = useRef(false);
+  activeDragRef.current = Boolean(activeDragNodeId || isPanning || cropDragState);
+
   useEffect(() => {
     if (!interactive || !containerRef.current || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => {
-      // Mantiene el encaje limpio si aún no se ha desplazado manualmente o si se redimensiona el panel
+      if (!activeDragRef.current && nodes.length > 0) {
+        handleFitToScreen();
+      }
     });
     ro.observe(containerRef.current);
     return () => ro.disconnect();
-  }, [interactive]);
+  }, [interactive, nodes.length, handleFitToScreen]);
+
+  const startCropDrag = (e, mode) => {
+    e.stopPropagation();
+    if (!draftCrop) return;
+    const pt = e.touches ? e.touches[0] : e;
+    setCropDragState({
+      mode,
+      startMouseX: pt.clientX,
+      startMouseY: pt.clientY,
+      startRect: { ...draftCrop }
+    });
+  };
 
   // PANNING (Arrastrar lienzo completo)
   const handleCanvasMouseDown = (e) => {
     if (!interactive) return;
     if (e.button !== 0) return; // solo click izquierdo
-    if (e.target.closest('.node-element')) return; // No hacer pan si arrastramos un nodo
+    if (e.target.closest('.node-element') || e.target.closest('[data-crop-overlay="true"]')) return;
     
     setIsPanning(true);
     setPanStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
   };
 
   const handleCanvasMouseMove = (e) => {
+    if (interactive && cropDragState) {
+      const dx = (e.clientX - cropDragState.startMouseX) / zoom;
+      const dy = (e.clientY - cropDragState.startMouseY) / zoom;
+      const s = cropDragState.startRect;
+      const minW = 180;
+      const minH = 140;
+      let next = { ...s };
+
+      if (cropDragState.mode === 'move') {
+        next.x = s.x + dx;
+        next.y = s.y + dy;
+      } else {
+        if (cropDragState.mode.includes('w')) {
+          const newX = Math.min(s.x + s.width - minW, s.x + dx);
+          next.width = s.width + (s.x - newX);
+          next.x = newX;
+        }
+        if (cropDragState.mode.includes('e')) {
+          next.width = Math.max(minW, s.width + dx);
+        }
+        if (cropDragState.mode.includes('n')) {
+          const newY = Math.min(s.y + s.height - minH, s.y + dy);
+          next.height = s.height + (s.y - newY);
+          next.y = newY;
+        }
+        if (cropDragState.mode.includes('s')) {
+          next.height = Math.max(minH, s.height + dy);
+        }
+      }
+      setDraftCrop(next);
+      return;
+    }
+
     if (interactive && isPanning) {
       setPan({
         x: e.clientX - panStart.x,
@@ -467,6 +654,9 @@ export default function DiagramaUnifilarBlueprint({
 
   const handleCanvasMouseUp = () => {
     setIsPanning(false);
+    if (cropDragState) {
+      setCropDragState(null);
+    }
 
     // Finalizar arrastre de nodo y guardar
     if (activeDragNodeId) {
@@ -620,13 +810,66 @@ export default function DiagramaUnifilarBlueprint({
   };
 
   const isDarkTheme = interactive;
+  const activeCropRect = isCropMode && draftCrop ? draftCrop : savedCrop;
+  const contentViewBoxStr = `${contentBounds.minX} ${contentBounds.minY} ${contentBounds.width} ${contentBounds.height}`;
+  const cropViewBoxStr = activeCropRect
+    ? `${Math.round(activeCropRect.x)} ${Math.round(activeCropRect.y)} ${Math.round(activeCropRect.width)} ${Math.round(activeCropRect.height)}`
+    : null;
+  const reportViewBoxStr = cropViewBoxStr || contentViewBoxStr;
+  const reportW = activeCropRect ? activeCropRect.width : contentBounds.width;
+  const reportH = activeCropRect ? activeCropRect.height : contentBounds.height;
+  const reportAspect = Math.max(1.2, Math.min(2.6, reportW / Math.max(1, reportH)));
+
+  const gridMinX = contentBounds.minX - 2000;
+  const gridMinY = contentBounds.minY - 2000;
+  const gridW = contentBounds.width + 4000;
+  const gridH = contentBounds.height + 4000;
+
+  const handleToggleCropMode = () => {
+    if (isCropMode) {
+      setIsCropMode(false);
+      setDraftCrop(null);
+      return;
+    }
+    const initRect = savedCrop || {
+      x: contentBounds.minX,
+      y: contentBounds.minY,
+      width: contentBounds.width,
+      height: contentBounds.height
+    };
+    setDraftCrop(initRect);
+    setIsCropMode(true);
+    handleFitToScreen(null, {
+      ...initRect,
+      cx: initRect.x + initRect.width / 2,
+      cy: initRect.y + initRect.height / 2
+    });
+  };
+
+  const handleSaveCrop = () => {
+    if (!draftCrop || !resolvedProyectoId) return;
+    saveDiagramCrop(resolvedProyectoId, draftCrop);
+    setSavedCrop(draftCrop);
+    setIsCropMode(false);
+    setDraftCrop(null);
+  };
+
+  const handleResetCrop = () => {
+    if (resolvedProyectoId) {
+      clearDiagramCrop(resolvedProyectoId);
+    }
+    setSavedCrop(null);
+    setDraftCrop(null);
+    setIsCropMode(false);
+    handleFitToScreen();
+  };
 
   return (
     <div 
       className={`w-full select-none ${
         isDarkTheme 
           ? 'bg-slate-950 text-slate-100 flex flex-col h-full' 
-          : 'bg-white text-black p-4 border-2 border-black rounded-lg page-break'
+          : 'bg-white text-black p-3 border-2 border-black rounded-lg page-break'
       }`}
     >
       {/* Rejilla y Lienzo SVG */}
@@ -641,8 +884,11 @@ export default function DiagramaUnifilarBlueprint({
         onTouchEnd={handleCanvasMouseUp}
         onWheel={handleWheel}
         onDoubleClick={() => handleFitToScreen()}
+        style={!isDarkTheme ? { aspectRatio: `${reportAspect}` } : undefined}
         className={`relative overflow-hidden flex-1 flex items-center justify-center touch-none ${
-          isDarkTheme ? 'bg-slate-950/95 cursor-grab active:cursor-grabbing' : 'bg-white p-2 min-h-[550px]'
+          isDarkTheme
+            ? 'bg-slate-950/95 cursor-grab active:cursor-grabbing'
+            : 'bg-white p-1 w-full min-h-[260px] max-h-[560px] print:max-h-[155mm]'
         }`}
       >
         {/* Barra flotante compacta y táctil sobre el lienzo (siempre accesible aun con paneles ocultos) */}
@@ -682,8 +928,45 @@ export default function DiagramaUnifilarBlueprint({
               title="Ajustar zoom y centrado para ver todo el diagrama"
             >
               <Maximize className="w-3.5 h-3.5 text-amber-400" />
-              <span>Encajar todo</span>
+              <span>Centrar todo</span>
             </button>
+
+            <button
+              type="button"
+              onClick={handleToggleCropMode}
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 min-h-[36px] border ${
+                isCropMode || savedCrop
+                  ? 'bg-amber-500/20 border-amber-500/60 text-amber-300'
+                  : 'border-transparent hover:bg-slate-800 text-slate-200 hover:text-amber-400'
+              }`}
+              title="Definir marco personalizado de recorte para PDF e Informe"
+            >
+              <Crop className="w-3.5 h-3.5 text-amber-400" />
+              <span>{isCropMode ? 'Editando Marco' : 'Marco de impresión'}</span>
+            </button>
+
+            {isCropMode && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleSaveCrop}
+                  className="px-2.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl text-[11px] font-black transition-all cursor-pointer flex items-center gap-1 min-h-[36px]"
+                  title="Guardar este encuadre para el PDF y el Informe"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Guardar encuadre</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetCrop}
+                  className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 min-h-[36px]"
+                  title="Volver al encuadre automático total"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Restablecer automático</span>
+                </button>
+              </>
+            )}
 
             <button
               type="button"
@@ -723,16 +1006,19 @@ export default function DiagramaUnifilarBlueprint({
               height: `${height}px`,
               transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px)) scale(${zoom})`,
               transformOrigin: 'center center',
-              transition: activeDragNodeId || isPanning ? 'none' : 'transform 0.15s ease-out'
+              transition: activeDragNodeId || isPanning || cropDragState ? 'none' : 'transform 0.15s ease-out'
             } : {
               width: '100%',
-              height: 'auto'
+              height: '100%'
             }}
             className="flex items-center justify-center"
           >
             <svg 
               data-unifilar-svg="true"
-              viewBox={`0 0 ${width} ${height}`} 
+              data-content-viewbox={contentViewBoxStr}
+              data-crop-viewbox={cropViewBoxStr || ''}
+              viewBox={isDarkTheme ? `0 0 ${width} ${height}` : reportViewBoxStr}
+              preserveAspectRatio="xMidYMid meet"
               width={isDarkTheme ? width : '100%'}
               height={isDarkTheme ? height : '100%'}
               className="overflow-visible font-mono select-none"
@@ -784,9 +1070,9 @@ export default function DiagramaUnifilarBlueprint({
                 </marker>
               </defs>
 
-              {/* Fondo Rejilla CAD */}
+              {/* Fondo Rejilla CAD (cubre ampliamente incluso coordenadas negativas o muy grandes) */}
               {isDarkTheme && (
-                <rect width={width} height={height} fill="url(#cad-grid)" rx="8" />
+                <rect x={gridMinX} y={gridMinY} width={gridW} height={gridH} fill="url(#cad-grid)" />
               )}
 
               {/* 1. Líneas Conectoras Primarias / Normales (CAD Ortogonal con flechas) */}
@@ -912,9 +1198,9 @@ export default function DiagramaUnifilarBlueprint({
                       x="0" 
                       y="36" 
                       textAnchor="middle" 
-                      fontSize="9.5"
+                      fontSize={!isDarkTheme && nodes.length > 10 ? '10.5' : '9.5'}
                       fontWeight="black"
-                      fill={isDarkTheme ? (isSelected ? '#f59e0b' : '#cbd5e1') : '#000000'}
+                      fill={isDarkTheme ? (isSelected ? '#f59e0b' : '#cbd5e1') : '#0f172a'}
                       className="font-sans select-none tracking-wide"
                     >
                       {node.nombre.length > 22 ? `${node.nombre.slice(0, 20)}...` : node.nombre}
@@ -925,9 +1211,9 @@ export default function DiagramaUnifilarBlueprint({
                       x="0" 
                       y="-28" 
                       textAnchor="middle" 
-                      fontSize="8"
+                      fontSize={!isDarkTheme && nodes.length > 10 ? '8.5' : '8'}
                       fontWeight="bold"
-                      fill={isDarkTheme ? '#64748b' : '#334155'}
+                      fill={isDarkTheme ? '#64748b' : '#0f172a'}
                       className="font-mono select-none"
                     >
                       {getElementCode(node, node.tipoElemento)}
@@ -935,6 +1221,82 @@ export default function DiagramaUnifilarBlueprint({
                   </g>
                 );
               })}
+
+              {/* 3. Marco de Encuadre / Recorte tipo Screenshot (solo modo interactivo) */}
+              {isDarkTheme && isCropMode && draftCrop && (() => {
+                const handleR = Math.max(5, 7 / zoom);
+                const strokeW = Math.max(1.5, 2.5 / zoom);
+                const handles = [
+                  { id: 'nw', x: draftCrop.x, y: draftCrop.y, cursor: 'nwse-resize' },
+                  { id: 'n', x: draftCrop.x + draftCrop.width / 2, y: draftCrop.y, cursor: 'ns-resize' },
+                  { id: 'ne', x: draftCrop.x + draftCrop.width, y: draftCrop.y, cursor: 'nesw-resize' },
+                  { id: 'e', x: draftCrop.x + draftCrop.width, y: draftCrop.y + draftCrop.height / 2, cursor: 'ew-resize' },
+                  { id: 'se', x: draftCrop.x + draftCrop.width, y: draftCrop.y + draftCrop.height, cursor: 'nwse-resize' },
+                  { id: 's', x: draftCrop.x + draftCrop.width / 2, y: draftCrop.y + draftCrop.height, cursor: 'ns-resize' },
+                  { id: 'sw', x: draftCrop.x, y: draftCrop.y + draftCrop.height, cursor: 'nesw-resize' },
+                  { id: 'w', x: draftCrop.x, y: draftCrop.y + draftCrop.height / 2, cursor: 'ew-resize' }
+                ];
+                return (
+                  <g data-crop-overlay="true">
+                    {/* Oscurecimiento sutil fuera del marco */}
+                    <rect x={gridMinX} y={gridMinY} width={gridW} height={Math.max(0, draftCrop.y - gridMinY)} fill="rgba(2, 6, 23, 0.55)" pointerEvents="none" />
+                    <rect x={gridMinX} y={draftCrop.y + draftCrop.height} width={gridW} height={Math.max(0, gridMinY + gridH - (draftCrop.y + draftCrop.height))} fill="rgba(2, 6, 23, 0.55)" pointerEvents="none" />
+                    <rect x={gridMinX} y={draftCrop.y} width={Math.max(0, draftCrop.x - gridMinX)} height={draftCrop.height} fill="rgba(2, 6, 23, 0.55)" pointerEvents="none" />
+                    <rect x={draftCrop.x + draftCrop.width} y={draftCrop.y} width={Math.max(0, gridMinX + gridW - (draftCrop.x + draftCrop.width))} height={draftCrop.height} fill="rgba(2, 6, 23, 0.55)" pointerEvents="none" />
+
+                    {/* Rectángulo arrastrable del marco */}
+                    <rect
+                      x={draftCrop.x}
+                      y={draftCrop.y}
+                      width={draftCrop.width}
+                      height={draftCrop.height}
+                      fill="rgba(245, 158, 11, 0.04)"
+                      stroke="#f59e0b"
+                      strokeWidth={strokeW}
+                      strokeDasharray={`${8 / zoom},${5 / zoom}`}
+                      className="cursor-move"
+                      onMouseDown={(e) => startCropDrag(e, 'move')}
+                    />
+
+                    {/* Etiqueta superior del marco */}
+                    <g
+                      transform={`translate(${draftCrop.x}, ${draftCrop.y - 18 / zoom})`}
+                      className="cursor-move"
+                      onMouseDown={(e) => startCropDrag(e, 'move')}
+                    >
+                      <rect x="0" y="0" width={150 / zoom} height={16 / zoom} rx={4 / zoom} fill="#f59e0b" />
+                      <text
+                        x={75 / zoom}
+                        y={11 / zoom}
+                        textAnchor="middle"
+                        fontSize={9 / zoom}
+                        fontWeight="900"
+                        fill="#020617"
+                        className="font-mono select-none"
+                      >
+                        ENCUADRE PDF / INFORME
+                      </text>
+                    </g>
+
+                    {/* 8 Manijas (4 esquinas + 4 lados) */}
+                    {handles.map((h) => (
+                      <rect
+                        key={h.id}
+                        x={h.x - handleR}
+                        y={h.y - handleR}
+                        width={handleR * 2}
+                        height={handleR * 2}
+                        rx={2 / zoom}
+                        fill="#f59e0b"
+                        stroke="#020617"
+                        strokeWidth={1.5 / zoom}
+                        style={{ cursor: h.cursor }}
+                        onMouseDown={(e) => startCropDrag(e, h.id)}
+                      />
+                    ))}
+                  </g>
+                );
+              })()}
             </svg>
           </div>
         )}
@@ -1003,7 +1365,7 @@ export default function DiagramaUnifilarBlueprint({
                 <span className="text-[8px] bg-black text-white px-1.5 py-0.5 rounded font-sans">CAD</span>
               </div>
               <p className="truncate"><strong className="text-slate-600">Empresa:</strong> {companyName}</p>
-              <p className="truncate"><strong className="text-slate-600">Proyecto:</strong> {projectName}</p>
+              <p className="line-clamp-2 leading-tight"><strong className="text-slate-600">Proyecto:</strong> {projectName}</p>
               <p className="truncate"><strong className="text-slate-600">Contenido:</strong> Diagrama Unifilar</p>
             </div>
             

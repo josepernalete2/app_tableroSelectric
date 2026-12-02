@@ -28,6 +28,274 @@ import SelectorAlimentadorJerarquico from './SelectorAlimentadorJerarquico';
 import useStore, { getElementCode, resolveElementParentDisplay, resolveElementAlimentaADisplay } from '../store/useStore';
 import { useConfirm } from '../context/ConfirmContext';
 
+/**
+ * Exporta / Imprime el Diagrama Unifilar en EXACTAMENTE 1 página horizontal (A4 Landscape),
+ * leyendo el encuadre personalizado o el bounding box real de los nodos (sin rejilla ni overlays).
+ */
+export function printUnifilarA4Landscape({ companyName = 'EMPRESA', projectName = 'PROYECTO' } = {}) {
+  const liveSvg = document.querySelector('svg[data-unifilar-svg="true"]');
+  if (!liveSvg) {
+    window.print();
+    return;
+  }
+
+  const clonedSvg = liveSvg.cloneNode(true);
+  clonedSvg.removeAttribute('width');
+  clonedSvg.removeAttribute('height');
+  clonedSvg.removeAttribute('style');
+  clonedSvg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+
+  // Eliminar rejilla CAD, marco de encuadre y outlines animados de selección
+  clonedSvg.querySelectorAll('rect').forEach((r) => {
+    const fill = String(r.getAttribute('fill') || '');
+    if (fill.includes('cad-grid')) r.remove();
+  });
+  clonedSvg.querySelectorAll('[data-crop-overlay="true"], .animate-pulse').forEach((el) => el.remove());
+
+  // Obtener viewBox determinista desde data-crop-viewbox o data-content-viewbox
+  const attrVb = liveSvg.getAttribute('data-crop-viewbox') || liveSvg.getAttribute('data-content-viewbox');
+  let minX = 0;
+  let minY = 0;
+  let bboxW = 1200;
+  let bboxH = 800;
+
+  const parsedAttr = String(attrVb || '').trim().split(/\s+/).map(Number);
+  if (parsedAttr.length === 4 && parsedAttr.every(Number.isFinite) && parsedAttr[2] > 10 && parsedAttr[3] > 10) {
+    [minX, minY, bboxW, bboxH] = parsedAttr;
+  } else {
+    // Fallback midiendo únicamente nodos reales [data-nodeid], jamás cad-grid
+    let rawMinX = Infinity;
+    let rawMinY = Infinity;
+    let rawMaxX = -Infinity;
+    let rawMaxY = -Infinity;
+    liveSvg.querySelectorAll('[data-nodeid]').forEach((nodeEl) => {
+      const tr = String(nodeEl.getAttribute('transform') || '');
+      const m = tr.match(/translate\(\s*([-0-9.]+)\s*,\s*([-0-9.]+)\s*\)/);
+      if (m) {
+        const nx = parseFloat(m[1]);
+        const ny = parseFloat(m[2]);
+        rawMinX = Math.min(rawMinX, nx - 110);
+        rawMaxX = Math.max(rawMaxX, nx + 110);
+        rawMinY = Math.min(rawMinY, ny - 60);
+        rawMaxY = Math.max(rawMaxY, ny + 75);
+      }
+    });
+    if (Number.isFinite(rawMinX) && Number.isFinite(rawMaxX)) {
+      minX = Math.floor(rawMinX - 50);
+      minY = Math.floor(rawMinY - 40);
+      bboxW = Math.ceil(rawMaxX - rawMinX + 100);
+      bboxH = Math.ceil(rawMaxY - rawMinY + 80);
+    }
+  }
+  clonedSvg.setAttribute('viewBox', `${minX} ${minY} ${bboxW} ${bboxH}`);
+
+  // Alto contraste técnico sobre blanco puro
+  clonedSvg.querySelectorAll('text').forEach((t) => {
+    const curFill = String(t.getAttribute('fill') || '').toLowerCase();
+    if (!curFill || curFill === '#cbd5e1' || curFill === '#e2e8f0' || curFill === '#f8fafc' || curFill === '#64748b' || curFill === '#94a3b8' || curFill === 'white' || curFill === '#ffffff') {
+      t.setAttribute('fill', '#0f172a');
+    }
+  });
+  clonedSvg.querySelectorAll('path, line, polyline, polygon, rect, circle').forEach((el) => {
+    const stroke = String(el.getAttribute('stroke') || '').toLowerCase();
+    const fill = String(el.getAttribute('fill') || '').toLowerCase();
+    if (stroke === '#cbd5e1' || stroke === '#94a3b8' || stroke === '#64748b' || stroke === '#334155' || stroke === '#475569') {
+      el.setAttribute('stroke', '#0f172a');
+    }
+    if (fill === '#0f172a' || fill === '#020617' || fill === '#1e293b' || fill === '#082f49' || fill === '#1e1b4b' || fill === '#022c22' || fill === '#311042' || fill === '#083344') {
+      el.setAttribute('fill', '#ffffff');
+    }
+  });
+
+  const serializer = new XMLSerializer();
+  const svgMarkup = serializer.serializeToString(clonedSvg);
+  const fechaStr = new Date().toLocaleDateString('es-ES');
+  const safeCompany = String(companyName || 'EMPRESA').replace(/</g, '&lt;');
+  const safeProject = String(projectName || 'PROYECTO').replace(/</g, '&lt;');
+  const encuadreLabel = liveSvg.getAttribute('data-crop-viewbox') ? 'Encuadre Personalizado' : 'Ajuste Automático';
+
+  const htmlDoc = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>Diagrama Unifilar - ${safeProject}</title>
+  <style>
+    @page { size: A4 landscape; margin: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 297mm;
+      height: 210mm;
+      background: #ffffff;
+      color: #0f172a;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow: hidden;
+    }
+    .sheet {
+      width: 297mm;
+      height: 210mm;
+      max-height: 100vh;
+      padding: 7mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: #ffffff;
+      overflow: hidden;
+      page-break-after: avoid;
+      page-break-inside: avoid;
+    }
+    .frame {
+      width: 100%;
+      height: 100%;
+      border: 1.5px solid #0f172a;
+      padding: 4mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1.5px solid #0f172a;
+      padding-bottom: 2.5mm;
+      margin-bottom: 2mm;
+      flex-shrink: 0;
+    }
+    .header-title { font-size: 13pt; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; }
+    .header-meta { font-size: 8.5pt; color: #334155; text-align: right; line-height: 1.35; }
+    .canvas-wrap {
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: #ffffff;
+    }
+    .canvas-wrap svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .footer {
+      border-top: 1px solid #0f172a;
+      padding-top: 2mm;
+      margin-top: 2mm;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 7.5pt;
+      color: #0f172a;
+      flex-shrink: 0;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: nowrap;
+    }
+    .leg-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="frame">
+      <div class="header">
+        <div>
+          <div class="header-title">DIAGRAMA UNIFILAR</div>
+          <div style="font-size: 9pt; font-weight: 700; color: #1e293b;">${safeCompany} — ${safeProject}</div>
+        </div>
+        <div class="header-meta">
+          <div><strong>Fecha:</strong> ${fechaStr}</div>
+          <div><strong>Plano:</strong> IE-01 • ${encuadreLabel}</div>
+        </div>
+      </div>
+      <div class="canvas-wrap">${svgMarkup}</div>
+      <div class="footer">
+        <div class="legend">
+          <strong>Leyenda:</strong>
+          <span class="leg-item">
+            <svg width="14" height="14" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" fill="none" stroke="#0f172a" stroke-width="2"/><line x1="12" y1="3" x2="12" y2="21" stroke="#0f172a" stroke-width="1.5" stroke-dasharray="2,2"/></svg>
+            Tablero
+          </span>
+          <span class="leg-item">
+            <svg width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="8" r="6" fill="none" stroke="#0f172a" stroke-width="2"/><circle cx="12" cy="16" r="6" fill="none" stroke="#0f172a" stroke-width="2"/></svg>
+            Transformador
+          </span>
+          <span class="leg-item">
+            <svg width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#0f172a" stroke-width="2"/><text x="12" y="15.5" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">G</text></svg>
+            Generador
+          </span>
+          <span class="leg-item">
+            <svg width="14" height="14" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2" fill="none" stroke="#0f172a" stroke-width="2"/><text x="12" y="14.5" text-anchor="middle" font-size="6.5" font-weight="bold" fill="#0f172a">ATS</text></svg>
+            Transferencia
+          </span>
+          <span class="leg-item">
+            <svg width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#0f172a" stroke-width="2"/><line x1="9" y1="8" x2="9" y2="16" stroke="#0f172a" stroke-width="2"/><line x1="15" y1="8" x2="15" y2="16" stroke="#0f172a" stroke-width="2"/></svg>
+            Banco Cond.
+          </span>
+          <span class="leg-item">
+            <svg width="14" height="14" viewBox="0 0 24 24"><polygon points="12,3 21,9 18,20 6,20 3,9" fill="none" stroke="#0f172a" stroke-width="2"/></svg>
+            Subestación
+          </span>
+          <span class="leg-item">
+            <svg width="14" height="14" viewBox="0 0 24 24"><line x1="12" y1="3" x2="12" y2="13" stroke="#0f172a" stroke-width="2"/><line x1="5" y1="13" x2="19" y2="13" stroke="#0f172a" stroke-width="2"/><line x1="8" y1="17" x2="16" y2="17" stroke="#0f172a" stroke-width="2"/></svg>
+            SPAT
+          </span>
+        </div>
+        <span>Selectric CAD • IE-01</span>
+      </div>
+    </div>
+  </div>
+  <script>
+    window.onload = function () {
+      setTimeout(function () {
+        window.focus();
+        window.print();
+      }, 150);
+    };
+  </script>
+</body>
+</html>`;
+
+  const printWin = window.open('', '_blank', 'width=1200,height=820');
+  if (printWin) {
+    printWin.document.open();
+    printWin.document.write(htmlDoc);
+    printWin.document.close();
+    return;
+  }
+
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  document.body.appendChild(iframe);
+  const idoc = iframe.contentWindow?.document;
+  if (idoc) {
+    idoc.open();
+    idoc.write(htmlDoc);
+    idoc.close();
+    setTimeout(() => {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+      setTimeout(() => iframe.remove(), 2000);
+    }, 200);
+  }
+}
+
 export default function ModalDiagramaUnifilar({ 
   isOpen, 
   onClose, 
@@ -434,199 +702,7 @@ export default function ModalDiagramaUnifilar({
 
   // Imprimir / Exportar Diagrama Unifilar en EXACTAMENTE 1 página horizontal (A4 Landscape)
   const handlePrintDiagrama = () => {
-    const liveSvg = document.querySelector('svg[data-unifilar-svg="true"]');
-    if (!liveSvg) {
-      window.print();
-      return;
-    }
-
-    const clonedSvg = liveSvg.cloneNode(true);
-    clonedSvg.removeAttribute('width');
-    clonedSvg.removeAttribute('height');
-    clonedSvg.removeAttribute('style');
-    clonedSvg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-
-    // Eliminar rectángulo de rejilla oscura CAD si existe
-    clonedSvg.querySelectorAll('rect').forEach((r) => {
-      const fill = String(r.getAttribute('fill') || '');
-      if (fill.includes('cad-grid')) {
-        r.remove();
-      }
-    });
-
-    // Calcular bounding box real del contenido del diagrama
-    let minX = 0;
-    let minY = 0;
-    let bboxW = 1600;
-    let bboxH = 1000;
-    try {
-      const liveBBox = liveSvg.getBBox();
-      if (liveBBox && liveBBox.width > 10 && liveBBox.height > 10) {
-        const pad = 60;
-        minX = Math.floor(liveBBox.x - pad);
-        minY = Math.floor(liveBBox.y - pad);
-        bboxW = Math.ceil(liveBBox.width + pad * 2);
-        bboxH = Math.ceil(liveBBox.height + pad * 2);
-      }
-    } catch {
-      const vb = String(liveSvg.getAttribute('viewBox') || '').trim().split(/\s+/).map(Number);
-      if (vb.length === 4 && vb.every(Number.isFinite)) {
-        [minX, minY, bboxW, bboxH] = vb;
-      }
-    }
-    clonedSvg.setAttribute('viewBox', `${minX} ${minY} ${bboxW} ${bboxH}`);
-
-    // Forzar colores de alto contraste aptos para hoja blanca
-    clonedSvg.querySelectorAll('text').forEach((t) => {
-      const curFill = String(t.getAttribute('fill') || '').toLowerCase();
-      if (!curFill || curFill === '#cbd5e1' || curFill === '#e2e8f0' || curFill === '#f8fafc' || curFill === '#64748b' || curFill === '#94a3b8' || curFill === 'white' || curFill === '#ffffff') {
-        t.setAttribute('fill', '#0f172a');
-      }
-    });
-    clonedSvg.querySelectorAll('path, line, polyline, polygon, rect, circle').forEach((el) => {
-      const stroke = String(el.getAttribute('stroke') || '').toLowerCase();
-      const fill = String(el.getAttribute('fill') || '').toLowerCase();
-      if (stroke === '#cbd5e1' || stroke === '#94a3b8' || stroke === '#64748b' || stroke === '#334155' || stroke === '#475569') {
-        el.setAttribute('stroke', '#1e293b');
-      }
-      if (fill === '#0f172a' || fill === '#020617' || fill === '#1e293b' || fill === '#082f49' || fill === '#1e1b4b' || fill === '#022c22' || fill === '#311042' || fill === '#083344') {
-        el.setAttribute('fill', '#f8fafc');
-      }
-    });
-
-    const serializer = new XMLSerializer();
-    const svgMarkup = serializer.serializeToString(clonedSvg);
-    const fechaStr = new Date().toLocaleDateString('es-ES');
-    const safeCompany = String(companyName || 'EMPRESA').replace(/</g, '&lt;');
-    const safeProject = String(projectName || 'PROYECTO').replace(/</g, '&lt;');
-
-    const htmlDoc = `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="utf-8" />
-  <title>Diagrama Unifilar - ${safeProject}</title>
-  <style>
-    @page { size: A4 landscape; margin: 8mm; }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body {
-      width: 100%;
-      height: 100%;
-      background: #ffffff;
-      color: #0f172a;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      overflow: hidden;
-    }
-    .sheet {
-      width: 100%;
-      height: 100vh;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      padding: 4mm;
-      border: 1.5px solid #0f172a;
-      overflow: hidden;
-      page-break-after: avoid;
-      page-break-inside: avoid;
-    }
-    .header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-bottom: 1.5px solid #0f172a;
-      padding-bottom: 3mm;
-      margin-bottom: 2mm;
-      flex-shrink: 0;
-    }
-    .header-title { font-size: 13pt; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; }
-    .header-meta { font-size: 8.5pt; color: #334155; text-align: right; line-height: 1.35; }
-    .canvas-wrap {
-      flex: 1;
-      min-height: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-      background: #ffffff;
-    }
-    .canvas-wrap svg {
-      width: 100%;
-      height: 100%;
-      max-height: 175mm;
-      object-fit: contain;
-      display: block;
-    }
-    .footer {
-      border-top: 1px solid #cbd5e1;
-      padding-top: 2mm;
-      margin-top: 2mm;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 7.5pt;
-      color: #334155;
-      flex-shrink: 0;
-      white-space: nowrap;
-      overflow: hidden;
-    }
-  </style>
-</head>
-<body>
-  <div class="sheet">
-    <div class="header">
-      <div>
-        <div class="header-title">DIAGRAMA UNIFILAR</div>
-        <div style="font-size: 9pt; font-weight: 700; color: #1e293b;">${safeCompany} — ${safeProject}</div>
-      </div>
-      <div class="header-meta">
-        <div><strong>Fecha:</strong> ${fechaStr}</div>
-        <div><strong>Plano:</strong> IE-01 • Escala: Ajuste Automático</div>
-      </div>
-    </div>
-    <div class="canvas-wrap">${svgMarkup}</div>
-    <div class="footer">
-      <span><strong>Leyenda:</strong> ⚡ Tablero/Panel • 🔄 Transformador • 🔋 Generador • 🔀 Transferencia (ATS) • 🏢 Subestación • 🛡️ Puesta a Tierra</span>
-      <span>Generado por Selectric CAD</span>
-    </div>
-  </div>
-  <script>
-    window.onload = function () {
-      setTimeout(function () {
-        window.focus();
-        window.print();
-      }, 150);
-    };
-  </script>
-</body>
-</html>`;
-
-    const printWin = window.open('', '_blank', 'width=1200,height=820');
-    if (printWin) {
-      printWin.document.open();
-      printWin.document.write(htmlDoc);
-      printWin.document.close();
-      return;
-    }
-
-    // Fallback con iframe oculto si el navegador bloqueó popups
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    document.body.appendChild(iframe);
-    const idoc = iframe.contentWindow?.document;
-    if (idoc) {
-      idoc.open();
-      idoc.write(htmlDoc);
-      idoc.close();
-      setTimeout(() => {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-        setTimeout(() => iframe.remove(), 2000);
-      }, 200);
-    }
+    printUnifilarA4Landscape({ companyName, projectName });
   };
 
   if (!isOpen) return null;
@@ -854,6 +930,7 @@ export default function ModalDiagramaUnifilar({
                   elementos={elementos}
                   companyName={companyName}
                   projectName={projectName}
+                  proyectoId={proyectoId || elementos?.[0]?.proyectoId || null}
                   interactive={true}
                   selectedNodeId={selectedNode?.id}
                   onNodeSelect={handleNodeClick}
