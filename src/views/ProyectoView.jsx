@@ -17,6 +17,7 @@ import SelectorAlimentadorJerarquico from '../components/SelectorAlimentadorJera
 import AvanceProgressBar from '../components/AvanceProgressBar';
 import ElementoCardActions from '../components/ElementoCardActions';
 import CustomCombobox from '../components/CustomCombobox';
+import CensoCargaComponent from '../components/CensoCargaComponent';
 import { detectarIncongruenciasProyecto } from '../utils/auditoriaIncongruencias';
 import { 
   ArrowLeft, 
@@ -135,6 +136,48 @@ export const ProyectoView = () => {
 
   const company = companies.find((c) => c.id === companyId);
   const proyecto = company?.proyectos?.find((p) => p.id === proyectoId);
+
+  const [selectedCensoId, setSelectedCensoId] = useState('');
+
+  const censosProyecto = useMemo(
+    () => (Array.isArray(proyecto?.censosCarga) ? proyecto.censosCarga.filter((c) => !c?.deletedAt) : []),
+    [proyecto?.censosCarga]
+  );
+
+  const activeCenso = useMemo(() => {
+    if (censosProyecto.length === 0) return null;
+    return censosProyecto.find((c) => c.id === selectedCensoId) || censosProyecto[0];
+  }, [censosProyecto, selectedCensoId]);
+
+  const handleCrearNuevoCenso = () => {
+    const num = censosProyecto.length + 1;
+    const res = useStore.getState().createCensoCarga(proyectoId, {
+      nombre: num === 1 ? 'Censo General de Carga' : `Censo de Carga #${num}`,
+      perfil: 'RESIDENCIAL',
+      items: []
+    });
+    if (res?.censo?.id) {
+      setSelectedCensoId(res.censo.id);
+      useStore.getState().syncNow?.();
+      showToast?.('Censo de Carga creado', 'success');
+    }
+  };
+
+  const handleEliminarCensoActual = async () => {
+    if (!activeCenso) return;
+    const ok = await confirm({
+      title: 'Eliminar Censo de Carga',
+      message: `¿Estás seguro de eliminar "${activeCenso.nombre}"? Esta acción quitará el censo del proyecto.`,
+      confirmText: 'Sí, Eliminar',
+      cancelText: 'Cancelar',
+      type: 'danger'
+    });
+    if (!ok) return;
+    useStore.getState().deleteCensoCarga(proyectoId, activeCenso.id);
+    setSelectedCensoId('');
+    useStore.getState().syncNow?.();
+    showToast?.('Censo eliminado', 'info');
+  };
 
   const incongruenciasProyecto = useMemo(
     () => (proyecto ? detectarIncongruenciasProyecto(proyecto) : []),
@@ -1389,6 +1432,16 @@ export const ProyectoView = () => {
             >
               <Building className="w-4 h-4" /> Inspecciones
             </button>
+            <button
+              onClick={() => setActiveTab('CENSO_CARGA')}
+              className={`px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                activeTab === 'CENSO_CARGA' 
+                  ? 'bg-amber-500 text-slate-950 shadow-md' 
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+              }`}
+            >
+              <Zap className="w-4 h-4" /> Censo de Carga {censosProyecto.length > 0 ? `(${censosProyecto.length})` : ''}
+            </button>
           </div>
 
           {/* Buscador & Botones en Paralelo */}
@@ -1737,6 +1790,90 @@ export const ProyectoView = () => {
                 </table>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* CONTENIDO DE PESTAÑA: CENSO DE CARGA */}
+        {activeTab === 'CENSO_CARGA' && (
+          <div className="space-y-5">
+            {censosProyecto.length === 0 ? (
+              <div className="bg-slate-950/70 border border-slate-800 rounded-3xl p-12 text-center space-y-4">
+                <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center mx-auto">
+                  <Zap className="w-7 h-7 text-amber-400" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-100">Sin Censos de Carga en este Proyecto</h3>
+                  <p className="text-xs text-slate-400 max-w-md mx-auto mt-1">
+                    Crea un censo para calcular automáticamente carga instalada (W/kW), consumo diario/mensual (kWh), kVA a contratar y subtotales por área.
+                  </p>
+                </div>
+                {user?.role !== 'CLIENT' && (
+                  <button
+                    type="button"
+                    onClick={handleCrearNuevoCenso}
+                    className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center gap-2 cursor-pointer shadow-lg"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Crear Censo de Carga</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                {/* Selector múltiple de censos + acciones */}
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-950/60 border border-slate-800 rounded-2xl p-3">
+                  <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 shrink-0">
+                      Censo Activo:
+                    </span>
+                    <div className="w-full sm:w-72">
+                      <CustomCombobox
+                        value={activeCenso?.id || ''}
+                        onChange={(val) => setSelectedCensoId(val)}
+                        allowCustom={false}
+                        options={censosProyecto.map((c) => ({
+                          value: c.id,
+                          label: `${c.nombre} (${c.perfil || 'RESIDENCIAL'})`
+                        }))}
+                        inputClassName="min-h-[38px] font-sans font-semibold"
+                      />
+                    </div>
+                  </div>
+
+                  {user?.role !== 'CLIENT' && (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleCrearNuevoCenso}
+                        className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer shrink-0"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>+ Nuevo Censo</span>
+                      </button>
+                      {activeCenso && (
+                        <button
+                          type="button"
+                          onClick={handleEliminarCensoActual}
+                          className="p-2 rounded-xl bg-rose-500/15 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 cursor-pointer shrink-0"
+                          title="Eliminar este censo"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {activeCenso && (
+                  <CensoCargaComponent
+                    key={activeCenso.id}
+                    censoData={activeCenso}
+                    proyectoId={proyectoId}
+                    readOnly={user?.role === 'CLIENT'}
+                  />
+                )}
+              </>
+            )}
           </div>
         )}
 

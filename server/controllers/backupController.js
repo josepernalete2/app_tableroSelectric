@@ -568,6 +568,33 @@ export const restaurarDesdeDatos = async (dataInput) => {
           });
         }
 
+        // Insertar Censos de Carga
+        for (const cc of (proy.censosCarga || [])) {
+          await tx.censoCarga.create({
+            data: {
+              id: cc.id,
+              nombre: cc.nombre || 'Censo de Carga',
+              perfil: cc.perfil || 'RESIDENCIAL',
+              descripcion: cc.descripcion || null,
+              tableroId: cc.tableroId || null,
+              tableroNombre: cc.tableroNombre || null,
+              factorPotencia: cc.factorPotencia !== undefined ? Number(cc.factorPotencia) : 0.9,
+              factorDemanda: cc.factorDemanda !== undefined ? Number(cc.factorDemanda) : 0.7,
+              diasMes: cc.diasMes !== undefined ? parseInt(cc.diasMes, 10) : 30,
+              divisorKwhKva: cc.divisorKwhKva !== undefined ? Number(cc.divisorKwhKva) : 300,
+              tensionNominal: cc.tensionNominal !== undefined && cc.tensionNominal !== null ? Number(cc.tensionNominal) : null,
+              fases: cc.fases !== undefined ? parseInt(cc.fases, 10) : 2,
+              items: cc.items || [],
+              configBaterias: cc.configBaterias || null,
+              resumenCalculado: cc.resumenCalculado || null,
+              version: cc.version || 1,
+              proyectoId: createdProyecto.id,
+              empresaId: createdEmpresa.id,
+              createdAt: cc.createdAt ? new Date(cc.createdAt) : undefined
+            }
+          });
+        }
+
         // Insertar Alarmas
         for (const al of (proy.alarmas || [])) {
           await tx.alarma.create({

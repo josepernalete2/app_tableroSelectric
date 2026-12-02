@@ -2155,6 +2155,7 @@ export const useStore = create(
       subestacionesLocales: [],
       puntosMedicionLocales: [],
       ccmLocales: [],
+      catalogoArtefactos: [],
       syncQueue: [],
       deletedCompanyIds: [],
       lastSyncAt: null,
@@ -2414,6 +2415,9 @@ export const useStore = create(
                   });
                 }
                 return { success: true, count: 0 };
+              }
+              if (Array.isArray(data.catalogoArtefactos)) {
+                set({ catalogoArtefactos: data.catalogoArtefactos });
               }
               if (data.data.length > 0) {
                 get().importCompanies(data.data);
@@ -3288,7 +3292,8 @@ export const useStore = create(
               elementosUnifilares: hydrateProjectHierarchyLinks(p.elementosUnifilares || p.tableros || []),
               inspeccionesSubestacion: p.inspeccionesSubestacion || p.subestaciones || [],
               puntosMedicion: p.puntosMedicion || [],
-              ccmList: p.ccmList || []
+              ccmList: p.ccmList || [],
+              censosCarga: p.censosCarga || []
             };
           })
         }));
@@ -3391,6 +3396,10 @@ export const useStore = create(
               localProj.ccmList || [],
               incomingProj.ccmList || []
             );
+            const mergedCensos = reconcileCollection(
+              localProj.censosCarga || [],
+              incomingProj.censosCarga || []
+            );
 
             const projBase = pendingUpsertIds.has(projIdStr) ? localProj : incomingProj;
             mergedProjects.push({
@@ -3399,7 +3408,8 @@ export const useStore = create(
               inspeccionesSubestacion: mergedSubs,
               subestaciones: mergedSubs,
               puntosMedicion: mergedPms,
-              ccmList: mergedCcms
+              ccmList: mergedCcms,
+              censosCarga: mergedCensos
             });
           });
 
@@ -4823,6 +4833,227 @@ export const useStore = create(
             skipNetworkSync
           });
         }
+      },
+
+      // ==========================================
+      // MÓDULO DE CENSO DE CARGA Y CATÁLOGO
+      // ==========================================
+      fetchCatalogoArtefactos: async () => {
+        const activeToken = get().token || (typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null);
+        if (!activeToken || activeToken === 'mock-offline-token') return { ok: false };
+        try {
+          const res = await fetch(`${API_BASE_URL}/api/censos-carga/catalogo`, {
+            headers: { 'Authorization': `Bearer ${activeToken}` }
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok && Array.isArray(data.artefactos)) {
+            set({ catalogoArtefactos: data.artefactos });
+            return { ok: true, artefactos: data.artefactos };
+          }
+          return { ok: false, error: data.error };
+        } catch (err) {
+          return { ok: false, error: err.message };
+        }
+      },
+
+      createCatalogoArtefacto: async (payload) => {
+        const activeToken = get().token || (typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null);
+        if (!activeToken || activeToken === 'mock-offline-token') return { ok: false, error: 'Sesión requerida' };
+        try {
+          const res = await fetch(`${API_BASE_URL}/api/censos-carga/catalogo`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${activeToken}` },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok && data.artefacto) {
+            set((state) => ({
+              catalogoArtefactos: [...(state.catalogoArtefactos || []), data.artefacto]
+            }));
+            return { ok: true, artefacto: data.artefacto };
+          }
+          return { ok: false, error: data.error || 'Error al crear artefacto' };
+        } catch (err) {
+          return { ok: false, error: err.message };
+        }
+      },
+
+      updateCatalogoArtefacto: async (id, payload) => {
+        const activeToken = get().token || (typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null);
+        if (!activeToken || activeToken === 'mock-offline-token') return { ok: false, error: 'Sesión requerida' };
+        try {
+          const res = await fetch(`${API_BASE_URL}/api/censos-carga/catalogo/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${activeToken}` },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok && data.artefacto) {
+            set((state) => ({
+              catalogoArtefactos: (state.catalogoArtefactos || []).map((a) => (a.id === id ? data.artefacto : a))
+            }));
+            return { ok: true, artefacto: data.artefacto };
+          }
+          return { ok: false, error: data.error || 'Error al actualizar artefacto' };
+        } catch (err) {
+          return { ok: false, error: err.message };
+        }
+      },
+
+      deleteCatalogoArtefacto: async (id) => {
+        const activeToken = get().token || (typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null);
+        if (!activeToken || activeToken === 'mock-offline-token') return { ok: false, error: 'Sesión requerida' };
+        try {
+          const res = await fetch(`${API_BASE_URL}/api/censos-carga/catalogo/${id}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${activeToken}` }
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok) {
+            set((state) => ({
+              catalogoArtefactos: (state.catalogoArtefactos || []).filter((a) => a.id !== id)
+            }));
+            return { ok: true };
+          }
+          return { ok: false, error: data.error || 'Error al desactivar artefacto' };
+        } catch (err) {
+          return { ok: false, error: err.message };
+        }
+      },
+
+      createCensoCarga: (proyectoId, censoData = {}) => {
+        const { companies } = get();
+        let parentCompanyId = censoData.empresaId || null;
+        for (const c of companies) {
+          if ((c.proyectos || []).some((p) => p.id === proyectoId)) {
+            parentCompanyId = c.id;
+            break;
+          }
+        }
+        const id = censoData.id || crypto.randomUUID();
+        const nowIso = new Date().toISOString();
+        const nuevoCenso = {
+          ...censoData,
+          id,
+          proyectoId,
+          empresaId: parentCompanyId,
+          nombre: censoData.nombre || 'Censo de Carga',
+          perfil: censoData.perfil || 'RESIDENCIAL',
+          factorPotencia: censoData.factorPotencia ?? 0.9,
+          factorDemanda: censoData.factorDemanda ?? 0.7,
+          diasMes: censoData.diasMes ?? 30,
+          divisorKwhKva: censoData.divisorKwhKva ?? 300,
+          fases: censoData.fases ?? 2,
+          items: Array.isArray(censoData.items) ? censoData.items : [],
+          version: 1,
+          createdAt: nowIso,
+          updatedAt: nowIso
+        };
+
+        const nowSaveTs = Date.now();
+        set((state) => ({
+          companies: state.companies.map((c) => ({
+            ...c,
+            proyectos: (c.proyectos || []).map((p) =>
+              p.id === proyectoId
+                ? { ...p, censosCarga: [nuevoCenso, ...(p.censosCarga || [])] }
+                : p
+            )
+          })),
+          syncQueue: [
+            ...(state.syncQueue || []),
+            { id, tipo: 'CENSO_CARGA', companyId: parentCompanyId, operation: 'UPSERT', payload: nuevoCenso }
+          ],
+          lastLocalSaveAt: nowSaveTs,
+          recentlySavedAt: { ...(state.recentlySavedAt || {}), [String(id)]: nowSaveTs }
+        }));
+
+        return { ok: true, censo: nuevoCenso };
+      },
+
+      updateCensoCarga: (proyectoId, censoId, updatedData = {}) => {
+        let updatedItem = null;
+        let parentCompanyId = null;
+
+        set((state) => {
+          const nextCompanies = state.companies.map((c) => ({
+            ...c,
+            proyectos: (c.proyectos || []).map((p) => {
+              if (p.id !== proyectoId) return p;
+              parentCompanyId = c.id;
+              return {
+                ...p,
+                censosCarga: (p.censosCarga || []).map((item) => {
+                  if (item.id !== censoId) return item;
+                  updatedItem = {
+                    ...item,
+                    ...updatedData,
+                    version: (item.version || 1) + 1,
+                    updatedAt: new Date().toISOString()
+                  };
+                  return updatedItem;
+                })
+              };
+            })
+          }));
+
+          const currentQueue = state.syncQueue || [];
+          let inQueue = false;
+          const nextQueue = currentQueue.map((q) => {
+            if (q?.id === censoId && q?.tipo === 'CENSO_CARGA') {
+              inQueue = true;
+              return { ...q, payload: { ...(q.payload || {}), ...(updatedItem || updatedData) } };
+            }
+            return q;
+          });
+          if (!inQueue && updatedItem) {
+            nextQueue.push({
+              id: censoId,
+              tipo: 'CENSO_CARGA',
+              companyId: parentCompanyId,
+              operation: 'UPSERT',
+              payload: updatedItem
+            });
+          }
+
+          const nowSaveTs = Date.now();
+          return {
+            companies: nextCompanies,
+            syncQueue: nextQueue,
+            lastLocalSaveAt: nowSaveTs,
+            recentlySavedAt: { ...(state.recentlySavedAt || {}), [String(censoId)]: nowSaveTs }
+          };
+        });
+
+        return { ok: true, censo: updatedItem };
+      },
+
+      deleteCensoCarga: (proyectoId, censoId) => {
+        let parentCompanyId = null;
+        set((state) => {
+          const nextCompanies = state.companies.map((c) => ({
+            ...c,
+            proyectos: (c.proyectos || []).map((p) => {
+              if (p.id !== proyectoId) return p;
+              parentCompanyId = c.id;
+              return {
+                ...p,
+                censosCarga: (p.censosCarga || []).filter((item) => item.id !== censoId)
+              };
+            })
+          }));
+          const nowSaveTs = Date.now();
+          return {
+            companies: nextCompanies,
+            syncQueue: [
+              ...(state.syncQueue || []).filter((q) => !(q?.id === censoId && q?.tipo === 'CENSO_CARGA')),
+              { id: censoId, tipo: 'CENSO_CARGA', companyId: parentCompanyId, operation: 'DELETE', payload: { id: censoId } }
+            ],
+            lastLocalSaveAt: nowSaveTs,
+            recentlySavedAt: { ...(state.recentlySavedAt || {}), [String(censoId)]: nowSaveTs }
+          };
+        });
+        return { ok: true };
       },
 
       deleteCcm: async (proyectoId, ccmId, adminPassword) => {

@@ -20,6 +20,7 @@ import { JWT_SECRET } from './middleware/authMiddleware.js';
 import tableroRoutes from './routes/tableroRoutes.js';
 import pushRoutes from './routes/pushRoutes.js';
 import syncRoutes from './routes/syncRoutes.js';
+import censoCargaRoutes from './routes/censoCargaRoutes.js';
 import { iniciarSchedulerBackups } from './services/backupScheduler.js';
 import { ejecutarCronBackup } from './controllers/backupController.js';
 import { procesarWebhookTelegram, configurarWebhookEndpoint } from './controllers/telegramWebhookController.js';
@@ -209,6 +210,9 @@ app.use('/api', tableroRoutes);
 
 // Endpoints de Sincronización Offline-First
 app.use('/api/sync', syncRoutes);
+
+// Endpoints de Censo de Carga
+app.use('/api/censos-carga', censoCargaRoutes);
 
 // Manejo fallback para endpoints de API no encontrados
 app.use('/api', (req, res) => {

@@ -1,0 +1,2548 @@
+{
+  "version": "1.0",
+  "fuente": "censo de carga residencial (Autoguardado).xlsx",
+  "totalArtefactos": 251,
+  "categorias": [
+    "Audio, Video y Electrónica",
+    "Climatización y Ventilación",
+    "Cocina y Alimentos",
+    "Equipos Médicos y Odontológicos",
+    "Iluminación y Avisos",
+    "Lavandería, Hogar y Cuidado Personal",
+    "Motores, Bombas y Herramientas",
+    "Oficina, Cómputo y Comercio",
+    "Refrigeración"
+  ],
+  "perfilesPorDefecto": {
+    "RESIDENCIAL": {
+      "fp": 0.9,
+      "factorDemanda": 0.7,
+      "diasMes": 30,
+      "divisorKwhKva": 300
+    },
+    "COMERCIAL": {
+      "fp": 0.9,
+      "factorDemanda": 0.6,
+      "diasMes": 30,
+      "divisorKwhKva": 300
+    },
+    "INDUSTRIAL": {
+      "fp": 0.85,
+      "factorDemanda": 0.8,
+      "diasMes": 30,
+      "divisorKwhKva": 300
+    }
+  },
+  "artefactos": [
+    {
+      "slug": "codificador-de-tv-por-cable",
+      "nombre": "Codificador de TV por cable",
+      "categoria": "Audio, Video y Electrónica",
+      "perfil": "RESIDENCIAL",
+      "watts": 25,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "equipo-de-sonido",
+      "nombre": "Equipo de Sonido",
+      "categoria": "Audio, Video y Electrónica",
+      "perfil": "AMBOS",
+      "watts": 190,
+      "horasDia": 3.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "radio",
+      "nombre": "Radio",
+      "categoria": "Audio, Video y Electrónica",
+      "perfil": "COMERCIAL",
+      "watts": 10,
+      "horasDia": 2.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "radio-c-reproductor-de-cd",
+      "nombre": "Radio c/reproductor de CD",
+      "categoria": "Audio, Video y Electrónica",
+      "perfil": "AMBOS",
+      "watts": 15,
+      "horasDia": 4.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "reloj-despertador",
+      "nombre": "Reloj despertador",
+      "categoria": "Audio, Video y Electrónica",
+      "perfil": "RESIDENCIAL",
+      "watts": 5,
+      "horasDia": 24.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "reloj-pared",
+      "nombre": "Reloj pared",
+      "categoria": "Audio, Video y Electrónica",
+      "perfil": "AMBOS",
+      "watts": 2,
+      "horasDia": 24.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "reproductor-mp3-cd-dvd",
+      "nombre": "Reproductor MP3, CD, DVD.",
+      "categoria": "Audio, Video y Electrónica",
+      "perfil": "AMBOS",
+      "watts": 45,
+      "horasDia": 0.86,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "reproductor-vhs",
+      "nombre": "Reproductor VHS",
+      "categoria": "Audio, Video y Electrónica",
+      "perfil": "AMBOS",
+      "watts": 16,
+      "horasDia": 0.29,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "televisor-de-13",
+      "nombre": "Televisor de 13\"",
+      "categoria": "Audio, Video y Electrónica",
+      "perfil": "AMBOS",
+      "watts": 60,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "televisor-de-19",
+      "nombre": "Televisor de 19\"",
+      "categoria": "Audio, Video y Electrónica",
+      "perfil": "AMBOS",
+      "watts": 72,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "televisor-de-21",
+      "nombre": "Televisor de 21\"",
+      "categoria": "Audio, Video y Electrónica",
+      "perfil": "AMBOS",
+      "watts": 80,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "televisor-de-24",
+      "nombre": "Televisor de 24\"",
+      "categoria": "Audio, Video y Electrónica",
+      "perfil": "AMBOS",
+      "watts": 150,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "televisor-de-29-a-34",
+      "nombre": "Televisor de 29\" a 34\"",
+      "categoria": "Audio, Video y Electrónica",
+      "perfil": "AMBOS",
+      "watts": 240,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "televisor-de-5-b-n-con-radio",
+      "nombre": "Televisor de 5\" B/N con radio",
+      "categoria": "Audio, Video y Electrónica",
+      "perfil": "AMBOS",
+      "watts": 17,
+      "horasDia": 2.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "televisor-de-50",
+      "nombre": "Televisor de 50\"",
+      "categoria": "Audio, Video y Electrónica",
+      "perfil": "AMBOS",
+      "watts": 350,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-10-toneladas-alta-eficiencia",
+      "nombre": "A.A. de 10 toneladas Alta eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "COMERCIAL",
+      "watts": 11000,
+      "horasDia": 12.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-10-toneladas-baja-eficiencia",
+      "nombre": "A.A. de 10 toneladas Baja eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "COMERCIAL",
+      "watts": 17700,
+      "horasDia": 12.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-12-000-b-t-u-alta-eficiencia",
+      "nombre": "A.A. de 12.000 B.T.U Alta eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "AMBOS",
+      "watts": 1170,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-12-000-b-t-u-baja-eficiencia",
+      "nombre": "A.A. de 12.000 B.T.U Baja eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "AMBOS",
+      "watts": 1651,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-15-toneladas-baja-eficiencia",
+      "nombre": "A.A. de 15 toneladas Baja eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "COMERCIAL",
+      "watts": 26000,
+      "horasDia": 12.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-15-000-b-t-u-alta-eficiencia",
+      "nombre": "A.A. de 15.000 B.T.U Alta eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "AMBOS",
+      "watts": 1650,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-15-000-b-t-u-baja-eficiencia",
+      "nombre": "A.A. de 15.000 B.T.U Baja eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "AMBOS",
+      "watts": 2800,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-18-000-b-t-u-alta-eficiencia",
+      "nombre": "A.A. de 18.000 B.T.U Alta eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "AMBOS",
+      "watts": 1810,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-18-000-b-t-u-baja-eficiencia",
+      "nombre": "A.A. de 18.000 B.T.U Baja eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "AMBOS",
+      "watts": 3100,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-20-toneladas-baja-eficiencia",
+      "nombre": "A.A. de 20 toneladas Baja eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "COMERCIAL",
+      "watts": 35000,
+      "horasDia": 12.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-24-000-b-t-u-alta-eficiencia",
+      "nombre": "A.A. de 24.000 B.T.U Alta eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "AMBOS",
+      "watts": 2650,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-24-000-b-t-u-baja-eficiencia",
+      "nombre": "A.A. de 24.000 B.T.U Baja eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "AMBOS",
+      "watts": 4500,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-3-toneladas-alta-eficiencia",
+      "nombre": "A.A. de 3 toneladas Alta eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "COMERCIAL",
+      "watts": 4500,
+      "horasDia": 12.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-3-toneladas-baja-eficiencia",
+      "nombre": "A.A. de 3 toneladas Baja eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "COMERCIAL",
+      "watts": 5799,
+      "horasDia": 12.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-36-000-b-t-u-alta-eficiencia",
+      "nombre": "A.A. de 36.000 B.T.U Alta eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "RESIDENCIAL",
+      "watts": 3429,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-4-toneladas-alta-eficiencia",
+      "nombre": "A.A. de 4 toneladas Alta eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "COMERCIAL",
+      "watts": 4600,
+      "horasDia": 12.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-4-toneladas-baja-eficiencia",
+      "nombre": "A.A. de 4 toneladas Baja eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "COMERCIAL",
+      "watts": 6900,
+      "horasDia": 12.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-5-toneladas-alta-eficiencia",
+      "nombre": "A.A. de 5 toneladas Alta eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "COMERCIAL",
+      "watts": 5100,
+      "horasDia": 12.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-5-toneladas-baja-eficiencia",
+      "nombre": "A.A. de 5 toneladas Baja eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "COMERCIAL",
+      "watts": 8600,
+      "horasDia": 12.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-5-000-b-t-u-alta-eficiencia",
+      "nombre": "A.A. de 5.000 B.T.U Alta eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "AMBOS",
+      "watts": 420,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-60-000-b-t-u-alta-eficiencia",
+      "nombre": "A.A. de 60.000 B.T.U Alta eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "RESIDENCIAL",
+      "watts": 5400,
+      "horasDia": 10.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-60-000-b-t-u-baja-eficiencia",
+      "nombre": "A.A. de 60.000 B.T.U Baja eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "RESIDENCIAL",
+      "watts": 6200,
+      "horasDia": 10.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-7-000-b-t-u-alta-eficiencia",
+      "nombre": "A.A. de 7.000 B.T.U Alta eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "AMBOS",
+      "watts": 550,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-7-000-b-t-u-baja-eficiencia",
+      "nombre": "A.A. de 7.000 B.T.U Baja eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "AMBOS",
+      "watts": 950,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-9-000-b-t-u-alta-eficiencia",
+      "nombre": "A.A. de 9.000 B.T.U Alta eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "AMBOS",
+      "watts": 780,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "a-a-de-9-000-b-t-u-baja-eficiencia",
+      "nombre": "A.A. de 9.000 B.T.U Baja eficiencia",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "AMBOS",
+      "watts": 1367,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "extractor-de-aire",
+      "nombre": "Extractor de aire",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "AMBOS",
+      "watts": 25,
+      "horasDia": 2.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "ventilador-de-pie",
+      "nombre": "Ventilador de pie",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "AMBOS",
+      "watts": 120,
+      "horasDia": 4.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "ventilador-de-techo",
+      "nombre": "Ventilador de Techo",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "AMBOS",
+      "watts": 250,
+      "horasDia": 1.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "ventilador-mesa-mediano",
+      "nombre": "Ventilador mesa (mediano)",
+      "categoria": "Climatización y Ventilación",
+      "perfil": "AMBOS",
+      "watts": 60,
+      "horasDia": 4.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "abrelatas",
+      "nombre": "Abrelatas",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "RESIDENCIAL",
+      "watts": 150,
+      "horasDia": 0.03,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "asistente-de-cocina",
+      "nombre": "Asistente de cocina",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 400,
+      "horasDia": 0.05,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "batidora-domestica-gde-de-pedestal",
+      "nombre": "Batidora doméstica (grande de pedestal)",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 325,
+      "horasDia": 0.05,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "batidora-domestica-pqna-de-pedestal",
+      "nombre": "Batidora doméstica (pequeña de pedestal)",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 100,
+      "horasDia": 0.07,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "batidora-industrial",
+      "nombre": "Batidora industrial",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "COMERCIAL",
+      "watts": 520,
+      "horasDia": 2.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "bano-de-maria-pequeno",
+      "nombre": "Baño de María pequeño",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "COMERCIAL",
+      "watts": 650,
+      "horasDia": 6.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "cachapera-2-unidades",
+      "nombre": "Cachapera (2 unidades)",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 1400,
+      "horasDia": 0.5,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "cafetera-electrica",
+      "nombre": "Cafetera Eléctrica",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 800,
+      "horasDia": 0.5,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "cafetera-expreso-comercial",
+      "nombre": "Cafetera expreso comercial",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "COMERCIAL",
+      "watts": 3000,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "campana-de-cocina",
+      "nombre": "Campana de cocina",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 300,
+      "horasDia": 0.5,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "cocina-1-hornilla",
+      "nombre": "Cocina (1 Hornilla)",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 1000,
+      "horasDia": 4.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "cocina-2-hornillas",
+      "nombre": "Cocina (2 Hornillas)",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 2000,
+      "horasDia": 4.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "cocina-4-hornillas",
+      "nombre": "Cocina (4 Hornillas)",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 4000,
+      "horasDia": 4.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "cocina-electrica-completa",
+      "nombre": "Cocina eléctrica completa",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 6200,
+      "horasDia": 4.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "extractor-de-jugo-comercial",
+      "nombre": "Extractor de jugo comercial",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "COMERCIAL",
+      "watts": 350,
+      "horasDia": 2.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "extractor-de-jugo-domestico",
+      "nombre": "Extractor de jugo domestico",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 80,
+      "horasDia": 0.17,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "fuente-de-chocolate",
+      "nombre": "Fuente de chocolate",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "COMERCIAL",
+      "watts": 180,
+      "horasDia": 2.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "horno-de-ceramica",
+      "nombre": "Horno de cerámica",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "COMERCIAL",
+      "watts": 10000,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "horno-de-pizza-comercial",
+      "nombre": "Horno de pizza comercial",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "COMERCIAL",
+      "watts": 9000,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "horno-electrico-grande",
+      "nombre": "Horno eléctrico grande",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 1100,
+      "horasDia": 0.25,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "horno-tostador-pequeno",
+      "nombre": "Horno tostador pequeño",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 650,
+      "horasDia": 0.25,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "licuadora",
+      "nombre": "Licuadora",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 300,
+      "horasDia": 0.05,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "licuadora-comercial",
+      "nombre": "Licuadora comercial",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "COMERCIAL",
+      "watts": 1300,
+      "horasDia": 2.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "microondas",
+      "nombre": "Microondas",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 1200,
+      "horasDia": 0.5,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "moledor-de-cafe-o-queso",
+      "nombre": "Moledor de café o queso",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "COMERCIAL",
+      "watts": 450,
+      "horasDia": 2.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "moledor-de-carne",
+      "nombre": "Moledor de carne",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "COMERCIAL",
+      "watts": 1000,
+      "horasDia": 2.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "olla-arrocera-1-5-lts",
+      "nombre": "Olla arrocera 1,5 Lts",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "RESIDENCIAL",
+      "watts": 500,
+      "horasDia": 0.29,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "picadora-de-alimentos-1-1-2-taza",
+      "nombre": "Picadora de alimentos 1 1/2 taza",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 60,
+      "horasDia": 0.01,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "rebanadora-comercial",
+      "nombre": "Rebanadora comercial",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "COMERCIAL",
+      "watts": 250,
+      "horasDia": 3.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "sanwichera-comercial",
+      "nombre": "Sandwichera comercial",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "COMERCIAL",
+      "watts": 1500,
+      "horasDia": 3.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "sanwichera-domestica",
+      "nombre": "Sandwichera doméstica",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 1000,
+      "horasDia": 0.42,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "sarten-electrico",
+      "nombre": "Sartén eléctrico",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "COMERCIAL",
+      "watts": 1200,
+      "horasDia": 2.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "tostador",
+      "nombre": "Tostador",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 1100,
+      "horasDia": 0.11,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "tosty-arepa-2-unidades",
+      "nombre": "Tosty Arepa (2 unidades)",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 700,
+      "horasDia": 0.25,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "tosty-arepa-4-unidades",
+      "nombre": "Tosty Arepa (4 unidades)",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 1200,
+      "horasDia": 0.25,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "tosty-arepa-6-unidades",
+      "nombre": "Tosty Arepa (6 unidades)",
+      "categoria": "Cocina y Alimentos",
+      "perfil": "AMBOS",
+      "watts": 1600,
+      "horasDia": 0.25,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "equipo-de-ecosonograma",
+      "nombre": "Equipo de ecosonograma",
+      "categoria": "Equipos Médicos y Odontológicos",
+      "perfil": "COMERCIAL",
+      "watts": 450,
+      "horasDia": 6.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "equipo-de-rayos-x-general",
+      "nombre": "Equipo de rayos X (general)",
+      "categoria": "Equipos Médicos y Odontológicos",
+      "perfil": "COMERCIAL",
+      "watts": 2000,
+      "horasDia": 1.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "equipo-de-rayos-x-odontologia",
+      "nombre": "Equipo de rayos X (odontología)",
+      "categoria": "Equipos Médicos y Odontológicos",
+      "perfil": "COMERCIAL",
+      "watts": 460,
+      "horasDia": 1.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "equipo-esterilizador-grande",
+      "nombre": "Equipo esterilizador grande",
+      "categoria": "Equipos Médicos y Odontológicos",
+      "perfil": "COMERCIAL",
+      "watts": 1100,
+      "horasDia": 3.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "equipo-esterilizador-mediano",
+      "nombre": "Equipo esterilizador mediano",
+      "categoria": "Equipos Médicos y Odontológicos",
+      "perfil": "COMERCIAL",
+      "watts": 650,
+      "horasDia": 3.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "silla-odontologica",
+      "nombre": "Silla odontológica",
+      "categoria": "Equipos Médicos y Odontológicos",
+      "perfil": "COMERCIAL",
+      "watts": 1000,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "aviso-grande-de-neon",
+      "nombre": "Aviso grande de neón",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "COMERCIAL",
+      "watts": 1000,
+      "horasDia": 12.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "aviso-pequeno-de-neon",
+      "nombre": "Aviso pequeño de neón",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "COMERCIAL",
+      "watts": 500,
+      "horasDia": 12.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "bombillo-incandescente-10-w",
+      "nombre": "Bombillo incandescente 10 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "COMERCIAL",
+      "watts": 10,
+      "horasDia": 10.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "bombillo-incandescente-100-w",
+      "nombre": "Bombillo incandescente 100 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 100,
+      "horasDia": 5.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "bombillo-incandescente-150-w",
+      "nombre": "Bombillo incandescente 150 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 150,
+      "horasDia": 5.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "bombillo-incandescente-18-w",
+      "nombre": "Bombillo incandescente 18 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "RESIDENCIAL",
+      "watts": 18,
+      "horasDia": 5.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "bombillo-incandescente-200-w",
+      "nombre": "Bombillo incandescente 200 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 200,
+      "horasDia": 5.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "bombillo-incandescente-25-w",
+      "nombre": "Bombillo incandescente 25 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "RESIDENCIAL",
+      "watts": 25,
+      "horasDia": 5.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "bombillo-incandescente-40-w",
+      "nombre": "Bombillo incandescente 40 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 40,
+      "horasDia": 5.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "bombillo-incandescente-60-w",
+      "nombre": "Bombillo incandescente 60 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 60,
+      "horasDia": 5.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "bombillo-incandescente-7-w",
+      "nombre": "Bombillo incandescente 7 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "RESIDENCIAL",
+      "watts": 7,
+      "horasDia": 5.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "bombillo-incandescente-75-w",
+      "nombre": "Bombillo incandescente 75 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 75,
+      "horasDia": 5.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "bombillo-led-10-w",
+      "nombre": "Bombillo LED 10 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "RESIDENCIAL",
+      "watts": 10,
+      "horasDia": 5.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "fluorescente-22-w",
+      "nombre": "Fluorescente 22 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 22,
+      "horasDia": 4.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "fluorescente-32-w",
+      "nombre": "Fluorescente 32 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 32,
+      "horasDia": 4.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "fluorescente-40-w",
+      "nombre": "Fluorescente 40 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 40,
+      "horasDia": 4.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "fluorescente-96-w",
+      "nombre": "Fluorescente 96 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "COMERCIAL",
+      "watts": 96,
+      "horasDia": 8.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "fluorescente-compacto-de-13w",
+      "nombre": "Fluorescente compacto de 13w",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "RESIDENCIAL",
+      "watts": 13,
+      "horasDia": 4.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "fluorescente-compacto-de-14w",
+      "nombre": "Fluorescente compacto de 14w",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 14,
+      "horasDia": 4.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "fluorescente-compacto-de-18w",
+      "nombre": "Fluorescente compacto de 18w",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "RESIDENCIAL",
+      "watts": 18,
+      "horasDia": 4.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "fluorescente-compacto-de-20w",
+      "nombre": "Fluorescente compacto de 20w",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 20,
+      "horasDia": 4.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "fluorescente-compacto-de-22w",
+      "nombre": "Fluorescente compacto de 22w",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 22,
+      "horasDia": 4.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "fluorescente-compacto-de-32w",
+      "nombre": "Fluorescente compacto de 32w",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "COMERCIAL",
+      "watts": 32,
+      "horasDia": 8.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "fluorescente-compacto-de-40w",
+      "nombre": "Fluorescente compacto de 40w",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "COMERCIAL",
+      "watts": 40,
+      "horasDia": 8.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "fluorescente-compacto-de-4w",
+      "nombre": "Fluorescente compacto de 4w",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "RESIDENCIAL",
+      "watts": 4,
+      "horasDia": 4.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "fluorescente-compacto-de-75w",
+      "nombre": "Fluorescente compacto de 75w",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "COMERCIAL",
+      "watts": 75,
+      "horasDia": 8.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "fluorescente-compacto-de-96w",
+      "nombre": "Fluorescente compacto de 96w",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "COMERCIAL",
+      "watts": 96,
+      "horasDia": 8.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "fluorescente-compacto-de-9w",
+      "nombre": "Fluorescente compacto de 9w",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 9,
+      "horasDia": 4.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "luz-mixta-160-w",
+      "nombre": "Luz mixta 160 w",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "COMERCIAL",
+      "watts": 160,
+      "horasDia": 8.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "luz-mixta-80-w",
+      "nombre": "Luz mixta 80 w",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "COMERCIAL",
+      "watts": 80,
+      "horasDia": 8.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "reflector-incandescente-1000w",
+      "nombre": "Reflector incandescente 1000W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 1000,
+      "horasDia": 0.43,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "reflector-incandescente-1500w",
+      "nombre": "Reflector incandescente 1500W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 1500,
+      "horasDia": 0.43,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "reflector-incandescente-2000w",
+      "nombre": "Reflector incandescente 2000W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 2000,
+      "horasDia": 0.43,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "reflector-incandescente-2500w",
+      "nombre": "Reflector incandescente 2500W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "COMERCIAL",
+      "watts": 2500,
+      "horasDia": 6.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "reflector-incandescente-500w",
+      "nombre": "Reflector incandescente 500W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 500,
+      "horasDia": 0.43,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "reflector-vapor-de-mercurio-200-w",
+      "nombre": "Reflector vapor de mercurio 200 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 200,
+      "horasDia": 0.43,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "reflector-vapor-de-mercurio-250-w",
+      "nombre": "Reflector vapor de mercurio 250 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 250,
+      "horasDia": 0.43,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "reflector-vapor-de-mercurio-300-w",
+      "nombre": "Reflector vapor de mercurio 300 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "COMERCIAL",
+      "watts": 300,
+      "horasDia": 6.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "reflector-vapor-de-mercurio-400-w",
+      "nombre": "Reflector vapor de mercurio 400 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "COMERCIAL",
+      "watts": 400,
+      "horasDia": 6.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "reflector-vapor-de-sodio-200-w",
+      "nombre": "Reflector vapor de sodio 200 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 200,
+      "horasDia": 0.43,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "reflector-vapor-de-sodio-250-w",
+      "nombre": "Reflector vapor de sodio 250 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "AMBOS",
+      "watts": 250,
+      "horasDia": 0.43,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "reflector-vapor-de-sodio-300-w",
+      "nombre": "Reflector vapor de sodio 300 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "COMERCIAL",
+      "watts": 300,
+      "horasDia": 6.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "reflector-vapor-de-sodio-400-w",
+      "nombre": "Reflector vapor de sodio 400 W",
+      "categoria": "Iluminación y Avisos",
+      "perfil": "COMERCIAL",
+      "watts": 400,
+      "horasDia": 6.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "aspiradora-domestica-grande",
+      "nombre": "Aspiradora domestica grande",
+      "categoria": "Lavandería, Hogar y Cuidado Personal",
+      "perfil": "RESIDENCIAL",
+      "watts": 1300,
+      "horasDia": 0.05,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "aspiradora-domestica-pequena",
+      "nombre": "Aspiradora domestica pequeña",
+      "categoria": "Lavandería, Hogar y Cuidado Personal",
+      "perfil": "RESIDENCIAL",
+      "watts": 540,
+      "horasDia": 0.06,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "aspiradora-industrial",
+      "nombre": "Aspiradora industrial",
+      "categoria": "Lavandería, Hogar y Cuidado Personal",
+      "perfil": "COMERCIAL",
+      "watts": 1200,
+      "horasDia": 2.5,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "calentador-de-agua-27-lts",
+      "nombre": "Calentador de agua (27 Lts)",
+      "categoria": "Lavandería, Hogar y Cuidado Personal",
+      "perfil": "AMBOS",
+      "watts": 1200,
+      "horasDia": 2.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "calentador-de-agua-tipo-ducha-corona",
+      "nombre": "Calentador de agua (tipo ducha corona)",
+      "categoria": "Lavandería, Hogar y Cuidado Personal",
+      "perfil": "RESIDENCIAL",
+      "watts": 2100,
+      "horasDia": 1.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "lavadora-automatica",
+      "nombre": "Lavadora automática",
+      "categoria": "Lavandería, Hogar y Cuidado Personal",
+      "perfil": "RESIDENCIAL",
+      "watts": 1820,
+      "horasDia": 0.57,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "lavadora-extra-capacidad-hasta-8kg",
+      "nombre": "Lavadora extra capacidad hasta 8Kg",
+      "categoria": "Lavandería, Hogar y Cuidado Personal",
+      "perfil": "RESIDENCIAL",
+      "watts": 800,
+      "horasDia": 0.29,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "lavadora-pequena",
+      "nombre": "Lavadora pequeña",
+      "categoria": "Lavandería, Hogar y Cuidado Personal",
+      "perfil": "RESIDENCIAL",
+      "watts": 350,
+      "horasDia": 0.43,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "lavadora-secadora-automatica",
+      "nombre": "Lavadora secadora automática",
+      "categoria": "Lavandería, Hogar y Cuidado Personal",
+      "perfil": "RESIDENCIAL",
+      "watts": 2200,
+      "horasDia": 0.86,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "lavadora-semiautomatica",
+      "nombre": "Lavadora semiautomática",
+      "categoria": "Lavandería, Hogar y Cuidado Personal",
+      "perfil": "AMBOS",
+      "watts": 800,
+      "horasDia": 0.57,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "maquinade-coser-domest",
+      "nombre": "Máquina de coser doméstica",
+      "categoria": "Lavandería, Hogar y Cuidado Personal",
+      "perfil": "AMBOS",
+      "watts": 250,
+      "horasDia": 0.02,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "plancha",
+      "nombre": "Plancha",
+      "categoria": "Lavandería, Hogar y Cuidado Personal",
+      "perfil": "RESIDENCIAL",
+      "watts": 800,
+      "horasDia": 0.57,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "plancha-con-vapor",
+      "nombre": "Plancha con vapor",
+      "categoria": "Lavandería, Hogar y Cuidado Personal",
+      "perfil": "RESIDENCIAL",
+      "watts": 1200,
+      "horasDia": 0.57,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "secador-de-pelo-domest-gde",
+      "nombre": "Secador de cabello domést. (grande)",
+      "categoria": "Lavandería, Hogar y Cuidado Personal",
+      "perfil": "AMBOS",
+      "watts": 1500,
+      "horasDia": 0.14,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "secador-de-pelo-domest-pqno",
+      "nombre": "Secador de cabello domést. (pequeño)",
+      "categoria": "Lavandería, Hogar y Cuidado Personal",
+      "perfil": "AMBOS",
+      "watts": 750,
+      "horasDia": 0.14,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "secador-de-pelo-comerc",
+      "nombre": "Secador de pelo Comercial",
+      "categoria": "Lavandería, Hogar y Cuidado Personal",
+      "perfil": "COMERCIAL",
+      "watts": 1200,
+      "horasDia": 6.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "secadora-de-ropa",
+      "nombre": "Secadora de ropa",
+      "categoria": "Lavandería, Hogar y Cuidado Personal",
+      "perfil": "AMBOS",
+      "watts": 6000,
+      "horasDia": 0.57,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "vaporizador",
+      "nombre": "Vaporizador",
+      "categoria": "Lavandería, Hogar y Cuidado Personal",
+      "perfil": "COMERCIAL",
+      "watts": 800,
+      "horasDia": 2.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "caladora-domestica",
+      "nombre": "Caladora domestica",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "RESIDENCIAL",
+      "watts": 350,
+      "horasDia": 0.01,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "cargador-de-baterias-auto",
+      "nombre": "Cargador de baterías auto.",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 1200,
+      "horasDia": 2.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "compresor-3-7-hp",
+      "nombre": "Compresor 3,7 Hp",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 2600,
+      "horasDia": 5.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "dremel",
+      "nombre": "Dremel",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "RESIDENCIAL",
+      "watts": 138,
+      "horasDia": 0.17,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "esmeril-de-banco-3-4hp",
+      "nombre": "Esmeril de banco 3/4HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "AMBOS",
+      "watts": 560,
+      "horasDia": 0.02,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "hidro-jet",
+      "nombre": "Hidro jet",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "AMBOS",
+      "watts": 1400,
+      "horasDia": 0.29,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "hidroneumatico-1-5hp",
+      "nombre": "Hidroneumático 1,5HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "RESIDENCIAL",
+      "watts": 1119,
+      "horasDia": 2.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "hidroneumatico-1-2hp",
+      "nombre": "Hidroneumático 1/2HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "AMBOS",
+      "watts": 373,
+      "horasDia": 2.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "hidroneumatico-1hp",
+      "nombre": "Hidroneumático 1HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "AMBOS",
+      "watts": 746,
+      "horasDia": 2.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "hidroneumatico-3-4hp",
+      "nombre": "Hidroneumático 3/4HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "AMBOS",
+      "watts": 560,
+      "horasDia": 2.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-1-1-2-hp",
+      "nombre": "Motor 1 1/2 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 1199,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-1-1-4-hp",
+      "nombre": "Motor 1 1/4 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 830,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-1-3-4-hp",
+      "nombre": "Motor 1 3/4 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 1305,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-1-hp",
+      "nombre": "Motor 1 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "AMBOS",
+      "watts": 746,
+      "horasDia": 1.5,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-1-2-hp",
+      "nombre": "Motor 1/2 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "AMBOS",
+      "watts": 372,
+      "horasDia": 1.5,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-1-4-hp",
+      "nombre": "Motor 1/4 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "AMBOS",
+      "watts": 100,
+      "horasDia": 1.5,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-10-hp",
+      "nombre": "Motor 10 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 7460,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-100-hp",
+      "nombre": "Motor 100 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 74600,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-15-hp",
+      "nombre": "Motor 15 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 11190,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-2-hp",
+      "nombre": "Motor 2 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 1492,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-20-hp",
+      "nombre": "Motor 20 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 14920,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-200-hp",
+      "nombre": "Motor 200 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 149200,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-225-hp",
+      "nombre": "Motor 225 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 167850,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-25-hp",
+      "nombre": "Motor 25 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 18650,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-250-hp",
+      "nombre": "Motor 250 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 186500,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-3-hp",
+      "nombre": "Motor 3 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 2238,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-3-4-hp",
+      "nombre": "Motor 3/4 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "AMBOS",
+      "watts": 558,
+      "horasDia": 1.5,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-30-hp",
+      "nombre": "Motor 30 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 22380,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-300-hp",
+      "nombre": "Motor 300 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 223800,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-5-hp",
+      "nombre": "Motor 5 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 3730,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-50-hp",
+      "nombre": "Motor 50 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 37300,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-60-hp",
+      "nombre": "Motor 60 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 44760,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-7-hp",
+      "nombre": "Motor 7 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 5222,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-70-hp",
+      "nombre": "Motor 70 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 52220,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "motor-80-hp",
+      "nombre": "Motor 80 HP",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 59680,
+      "horasDia": 4.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "maquina-de-soldar-mediana",
+      "nombre": "Máquina de soldar mediana",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 10000,
+      "horasDia": 2.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "maquina-de-soldar-pequena",
+      "nombre": "Máquina de soldar pequeña",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 5000,
+      "horasDia": 2.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "pistola-de-soldar-comercial",
+      "nombre": "Pistola de soldar comercial",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 290,
+      "horasDia": 4.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "pulidora",
+      "nombre": "Pulidora",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "AMBOS",
+      "watts": 300,
+      "horasDia": 1.5,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "pulidora-de-mecanica",
+      "nombre": "Pulidora de mecánica",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "AMBOS",
+      "watts": 750,
+      "horasDia": 1.5,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "taladro-manual-gde-de-uso-domestico",
+      "nombre": "Taladro manual (gde de uso domestico)",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "AMBOS",
+      "watts": 650,
+      "horasDia": 0.02,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "taladro-manual-pqno-de-uso-domestico",
+      "nombre": "Taladro manual (pqño de uso domestico)",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "AMBOS",
+      "watts": 240,
+      "horasDia": 0.02,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "taladro-radial-hp220v-3f",
+      "nombre": "Taladro radial hp220v 3f",
+      "categoria": "Motores, Bombas y Herramientas",
+      "perfil": "COMERCIAL",
+      "watts": 1200,
+      "horasDia": 2.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "caja-registradora",
+      "nombre": "Caja registradora",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "COMERCIAL",
+      "watts": 135,
+      "horasDia": 8.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "calculadora-de-escritorio",
+      "nombre": "Calculadora de escritorio",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "COMERCIAL",
+      "watts": 20,
+      "horasDia": 8.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "central-telefonica",
+      "nombre": "Central telefónica",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "COMERCIAL",
+      "watts": 90,
+      "horasDia": 24.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "computador-personal",
+      "nombre": "Computador personal",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "AMBOS",
+      "watts": 260,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "control-de-central-de-incendio",
+      "nombre": "Control de central de incendio",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "COMERCIAL",
+      "watts": 75,
+      "horasDia": 24.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "copiadora-grande",
+      "nombre": "Copiadora Grande",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "COMERCIAL",
+      "watts": 3600,
+      "horasDia": 2.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "copiadora-mediana",
+      "nombre": "Copiadora Mediana",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "COMERCIAL",
+      "watts": 1800,
+      "horasDia": 2.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "copiadora-pequena",
+      "nombre": "Copiadora Pequeña",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "COMERCIAL",
+      "watts": 1100,
+      "horasDia": 2.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "escaner",
+      "nombre": "Escáner",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "AMBOS",
+      "watts": 150,
+      "horasDia": 0.03,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "fax",
+      "nombre": "Fax",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "COMERCIAL",
+      "watts": 120,
+      "horasDia": 2.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "imprenta",
+      "nombre": "Imprenta",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "COMERCIAL",
+      "watts": 2600,
+      "horasDia": 8.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "impresora",
+      "nombre": "Impresora",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "AMBOS",
+      "watts": 55,
+      "horasDia": 1.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "modem-internet",
+      "nombre": "Modem (internet)",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "AMBOS",
+      "watts": 30,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "monitor",
+      "nombre": "Monitor",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "COMERCIAL",
+      "watts": 350,
+      "horasDia": 10.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "multifuncional",
+      "nombre": "Multifuncional",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "AMBOS",
+      "watts": 72,
+      "horasDia": 0.29,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "multigrafos",
+      "nombre": "Multigrafos",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "COMERCIAL",
+      "watts": 500,
+      "horasDia": 8.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "maquina-de-escribir",
+      "nombre": "Máquina de escribir",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "AMBOS",
+      "watts": 45,
+      "horasDia": 0.14,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "maquina-de-revelado-de-fotos",
+      "nombre": "Máquina de revelado de fotos",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "COMERCIAL",
+      "watts": 7000,
+      "horasDia": 8.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "pesa-electronica",
+      "nombre": "Pesa electrónica",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "COMERCIAL",
+      "watts": 50,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "plastificadora-grande",
+      "nombre": "Plastificadora grande",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "COMERCIAL",
+      "watts": 1000,
+      "horasDia": 2.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "plastificadora-mediana",
+      "nombre": "Plastificadora mediana",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "COMERCIAL",
+      "watts": 450,
+      "horasDia": 2.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "radio-transmisor",
+      "nombre": "Radio Transmisor",
+      "categoria": "Oficina, Cómputo y Comercio",
+      "perfil": "COMERCIAL",
+      "watts": 200,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "cava-cuarto-2hp",
+      "nombre": "Cava cuarto (2HP)",
+      "categoria": "Refrigeración",
+      "perfil": "COMERCIAL",
+      "watts": 1492,
+      "horasDia": 12.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "cava-cuarto-3hp",
+      "nombre": "Cava cuarto (3HP)",
+      "categoria": "Refrigeración",
+      "perfil": "COMERCIAL",
+      "watts": 2238,
+      "horasDia": 12.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "cava-pequena-de-hielo",
+      "nombre": "Cava pequeña de hielo",
+      "categoria": "Refrigeración",
+      "perfil": "COMERCIAL",
+      "watts": 800,
+      "horasDia": 12.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "congelador-grande",
+      "nombre": "Congelador grande",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 700,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "congelador-mediano",
+      "nombre": "Congelador mediano",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 520,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "congelador-pequeno",
+      "nombre": "Congelador pequeño",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 400,
+      "horasDia": 8.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "enfriador-de-2-puertas",
+      "nombre": "Enfriador de 2 puertas",
+      "categoria": "Refrigeración",
+      "perfil": "COMERCIAL",
+      "watts": 420,
+      "horasDia": 12.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "enfriador-de-3-puertas",
+      "nombre": "Enfriador de 3 puertas",
+      "categoria": "Refrigeración",
+      "perfil": "COMERCIAL",
+      "watts": 580,
+      "horasDia": 12.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "enfriador-de-4-puertas",
+      "nombre": "Enfriador de 4 puertas",
+      "categoria": "Refrigeración",
+      "perfil": "COMERCIAL",
+      "watts": 720,
+      "horasDia": 12.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "enfriador-de-6-puertas",
+      "nombre": "Enfriador de 6 puertas",
+      "categoria": "Refrigeración",
+      "perfil": "COMERCIAL",
+      "watts": 1120,
+      "horasDia": 12.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "enfriador-de-8-puertas",
+      "nombre": "Enfriador de 8 puertas",
+      "categoria": "Refrigeración",
+      "perfil": "COMERCIAL",
+      "watts": 1500,
+      "horasDia": 12.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "enfriador-de-agua",
+      "nombre": "Enfriador de agua",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 225,
+      "horasDia": 14.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "fabricador-de-helados",
+      "nombre": "Fabricador de helados",
+      "categoria": "Refrigeración",
+      "perfil": "COMERCIAL",
+      "watts": 3000,
+      "horasDia": 12.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "freezer-pequeno",
+      "nombre": "Freezer pequeño",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 90,
+      "horasDia": 10.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "mostrador-grande",
+      "nombre": "Mostrador grande",
+      "categoria": "Refrigeración",
+      "perfil": "COMERCIAL",
+      "watts": 1000,
+      "horasDia": 12.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "mostrador-mediano",
+      "nombre": "Mostrador mediano",
+      "categoria": "Refrigeración",
+      "perfil": "COMERCIAL",
+      "watts": 750,
+      "horasDia": 12.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-de-10-pies-alta-eficiencia",
+      "nombre": "Nevera de 10 pies Alta eficiencia",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 110,
+      "horasDia": 10.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-de-10-pies-baja-eficiencia",
+      "nombre": "Nevera de 10 pies Baja eficiencia",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 180,
+      "horasDia": 14.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-de-11-pies-alta-eficiencia",
+      "nombre": "Nevera de 11 pies Alta eficiencia",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 180,
+      "horasDia": 10.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-de-11-pies-baja-eficiencia",
+      "nombre": "Nevera de 11 pies Baja eficiencia",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 260,
+      "horasDia": 14.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-de-12-pies-alta-eficiencia",
+      "nombre": "Nevera de 12 pies Alta eficiencia",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 255,
+      "horasDia": 10.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-de-12-pies-baja-eficiencia",
+      "nombre": "Nevera de 12 pies Baja eficiencia",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 350,
+      "horasDia": 14.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-de-14-pies-alta-eficiencia",
+      "nombre": "Nevera de 14 pies Alta eficiencia",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 301,
+      "horasDia": 10.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-de-14-pies-baja-eficiencia",
+      "nombre": "Nevera de 14 pies Baja eficiencia",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 430,
+      "horasDia": 14.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-de-16-pies-alta-eficiencia",
+      "nombre": "Nevera de 16 pies Alta eficiencia",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 378,
+      "horasDia": 10.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-de-16-pies-baja-eficiencia",
+      "nombre": "Nevera de 16 pies Baja eficiencia",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 645,
+      "horasDia": 14.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-de-22-pies-alta-eficiencia",
+      "nombre": "Nevera de 22 pies Alta eficiencia",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 602,
+      "horasDia": 10.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-de-22-pies-baja-eficiencia",
+      "nombre": "Nevera de 22 pies Baja eficiencia",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 860,
+      "horasDia": 14.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-de-9-pies-alta-eficiencia",
+      "nombre": "Nevera de 9 pies Alta eficiencia",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 90,
+      "horasDia": 10.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-de-9-pies-baja-eficiencia",
+      "nombre": "Nevera de 9 pies Baja eficiencia",
+      "categoria": "Refrigeración",
+      "perfil": "AMBOS",
+      "watts": 120,
+      "horasDia": 14.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-de-refrescos-de-1-puerta",
+      "nombre": "Nevera de refrescos de 1 puerta",
+      "categoria": "Refrigeración",
+      "perfil": "COMERCIAL",
+      "watts": 750,
+      "horasDia": 12.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-de-refrescos-de-2-puertas",
+      "nombre": "Nevera de refrescos de 2 puertas",
+      "categoria": "Refrigeración",
+      "perfil": "COMERCIAL",
+      "watts": 1000,
+      "horasDia": 12.0,
+      "horasEstimadas": true,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-ejec-grande-alta-efic",
+      "nombre": "Nevera ejec. grande alta efic.",
+      "categoria": "Refrigeración",
+      "perfil": "COMERCIAL",
+      "watts": 175,
+      "horasDia": 14.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-ejec-grande-baja-efic",
+      "nombre": "Nevera ejec. grande baja efic.",
+      "categoria": "Refrigeración",
+      "perfil": "COMERCIAL",
+      "watts": 350,
+      "horasDia": 14.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-ejec-mediana-alta-efic",
+      "nombre": "Nevera ejec. mediana alta efic.",
+      "categoria": "Refrigeración",
+      "perfil": "COMERCIAL",
+      "watts": 126,
+      "horasDia": 14.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-ejec-mediana-baja-efic",
+      "nombre": "Nevera ejec. mediana baja efic.",
+      "categoria": "Refrigeración",
+      "perfil": "COMERCIAL",
+      "watts": 250,
+      "horasDia": 14.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-ejecutiva-alta-efic",
+      "nombre": "Nevera ejecutiva alta efic.",
+      "categoria": "Refrigeración",
+      "perfil": "RESIDENCIAL",
+      "watts": 126,
+      "horasDia": 10.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    },
+    {
+      "slug": "nevera-ejecutiva-baja-efic",
+      "nombre": "Nevera ejecutiva baja efic.",
+      "categoria": "Refrigeración",
+      "perfil": "RESIDENCIAL",
+      "watts": 175,
+      "horasDia": 12.0,
+      "horasEstimadas": false,
+      "esSistema": true
+    }
+  ]
+}

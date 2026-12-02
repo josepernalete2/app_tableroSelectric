@@ -54,6 +54,7 @@ model Empresa {
   inspeccionesTermograficas    InspeccionTermografica[]
   inspeccionesAterramiento     InspeccionAterramiento[]
   inspeccionesTanquesCombustible InspeccionTanqueCombustible[]
+  censosCarga         CensoCarga[]
 
   // Campos para Resguardo por Empresa y Notificaciones Seguras
   telegramBackupPin   String?
@@ -86,6 +87,7 @@ model Proyecto {
   inspeccionesTermograficas    InspeccionTermografica[]
   inspeccionesAterramiento     InspeccionAterramiento[]
   inspeccionesTanquesCombustible InspeccionTanqueCombustible[]
+  censosCarga         CensoCarga[]
   alarmas             Alarma[]
   createdAt           DateTime           @default(now())
   updatedAt           DateTime           @updatedAt
@@ -488,4 +490,54 @@ model Backup {
 
   @@index([createdAt])
   @@map("backups")
+}
+
+model CatalogoArtefacto {
+  id             String   @id @default(uuid())
+  slug           String   @unique
+  nombre         String
+  categoria      String
+  perfil         String   @default("AMBOS")
+  watts          Float
+  horasDia       Float    @default(1)
+  horasEstimadas Boolean  @default(false)
+  esSistema      Boolean  @default(false)
+  activo         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([categoria])
+  @@index([activo])
+  @@map("catalogo_artefactos")
+}
+
+model CensoCarga {
+  id                String    @id @default(uuid())
+  nombre            String
+  perfil            String    @default("RESIDENCIAL")
+  descripcion       String?
+  tableroId         String?
+  tableroNombre     String?
+  factorPotencia    Float     @default(0.9)
+  factorDemanda     Float     @default(0.7)
+  diasMes           Int       @default(30)
+  divisorKwhKva     Float     @default(300)
+  tensionNominal    Float?
+  fases             Int       @default(2)
+  items             Json      @default("[]")
+  configBaterias    Json?
+  resumenCalculado  Json?
+  version           Int       @default(1)
+  deletedAt         DateTime?
+  proyectoId        String
+  proyecto          Proyecto  @relation(fields: [proyectoId], references: [id], onDelete: Cascade)
+  empresaId         String?
+  empresa           Empresa?  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([proyectoId])
+  @@index([empresaId])
+  @@index([deletedAt])
+  @@map("censos_carga")
 }

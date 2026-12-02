@@ -49,6 +49,7 @@ export async function recopilarDatosCompletos() {
     totalTermograficas,
     totalAterramientos,
     totalTanques,
+    totalCensosCarga,
     totalAlarmas,
     totalAlimentadores
   ] = await Promise.all([
@@ -72,6 +73,7 @@ export async function recopilarDatosCompletos() {
             inspeccionesTermograficas: true,
             inspeccionesAterramiento: true,
             inspeccionesTanquesCombustible: true,
+            censosCarga: true,
             alarmas: true,
             alimentadores: true
           },
@@ -102,6 +104,7 @@ export async function recopilarDatosCompletos() {
     prisma.inspeccionTermografica.count(),
     prisma.inspeccionAterramiento.count(),
     prisma.inspeccionTanqueCombustible.count(),
+    prisma.censoCarga.count(),
     prisma.alarma.count(),
     prisma.alimentador.count()
   ]);
@@ -118,6 +121,7 @@ export async function recopilarDatosCompletos() {
     inspeccionesTermograficas: totalTermograficas,
     inspeccionesAterramiento: totalAterramientos,
     inspeccionesTanquesCombustible: totalTanques,
+    censosCarga: totalCensosCarga,
     alarmas: totalAlarmas,
     alimentadores: totalAlimentadores
   };
@@ -323,6 +327,7 @@ export async function obtenerEstadoRespaldoEmpresa(empresaId) {
           inspeccionesTermograficas: true,
           inspeccionesAterramiento: true,
           inspeccionesTanquesCombustible: true,
+          censosCarga: true,
           alarmas: true,
           alimentadores: true
         }
@@ -477,6 +482,7 @@ export async function generarBackupEmpresaJson(empresaId) {
           inspeccionesTermograficas: true,
           inspeccionesAterramiento: true,
           inspeccionesTanquesCombustible: true,
+          censosCarga: true,
           alarmas: true,
           alimentadores: true
         }

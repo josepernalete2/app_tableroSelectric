@@ -75,7 +75,8 @@ const ALLOWED_SYNC_ENTITIES = new Set([
   'empresa',
   'inspeccionTermografica',
   'inspeccionAterramiento',
-  'inspeccionTanqueCombustible'
+  'inspeccionTanqueCombustible',
+  'censoCarga'
 ]);
 
 // Jerarquía de dependencias relacionales para garantizar orden de inserción/borrado correcto (CONC-01)
@@ -91,6 +92,7 @@ const ENTITY_PRIORITY = {
   inspeccionTermografica: 4,
   inspeccionAterramiento: 4,
   inspeccionTanqueCombustible: 4,
+  censoCarga: 4,
   circuito: 5
 };
 
@@ -138,7 +140,10 @@ export const mapEntityToPrismaModel = (entity) => {
     'INSPECCION_ATERRAMIENTO': 'inspeccionAterramiento',
     'inspeccionTanqueCombustible': 'inspeccionTanqueCombustible',
     'InspeccionTanqueCombustible': 'inspeccionTanqueCombustible',
-    'INSPECCION_TANQUE_COMBUSTIBLE': 'inspeccionTanqueCombustible'
+    'INSPECCION_TANQUE_COMBUSTIBLE': 'inspeccionTanqueCombustible',
+    'censoCarga': 'censoCarga',
+    'CensoCarga': 'censoCarga',
+    'CENSO_CARGA': 'censoCarga'
   };
 
   if (mapping[clean]) return mapping[clean];
@@ -213,6 +218,12 @@ const MODEL_ALLOWED_FIELDS = {
     'id', 'nombre', 'ubicacion', 'fecha', 'hora', 'inspector', 'supervisor',
     'tipoCombustible', 'capacidadTotalLitros', 'nivelActualPorcentaje',
     'consumoGeneradorLh', 'diqueContencion110',
+    'version', 'deletedAt', 'proyectoId', 'empresaId'
+  ]),
+  censoCarga: new Set([
+    'id', 'nombre', 'perfil', 'descripcion', 'tableroId', 'tableroNombre',
+    'factorPotencia', 'factorDemanda', 'diasMes', 'divisorKwhKva',
+    'tensionNominal', 'fases', 'items', 'configBaterias', 'resumenCalculado',
     'version', 'deletedAt', 'proyectoId', 'empresaId'
   ])
 };
@@ -905,7 +916,8 @@ export const pullData = async (req, res) => {
                   { ccmList: { some: { updatedAt: { gte: ts } } } },
                   { inspeccionesTermograficas: { some: { updatedAt: { gte: ts } } } },
                   { inspeccionesAterramiento: { some: { updatedAt: { gte: ts } } } },
-                  { inspeccionesTanquesCombustible: { some: { updatedAt: { gte: ts } } } }
+                  { inspeccionesTanquesCombustible: { some: { updatedAt: { gte: ts } } } },
+                  { censosCarga: { some: { updatedAt: { gte: ts } } } }
                 ]
               }
             }
@@ -938,7 +950,8 @@ export const pullData = async (req, res) => {
             alimentadores: true,
             inspeccionesTermograficas: { where: { deletedAt: null } },
             inspeccionesAterramiento: { where: { deletedAt: null } },
-            inspeccionesTanquesCombustible: { where: { deletedAt: null } }
+            inspeccionesTanquesCombustible: { where: { deletedAt: null } },
+            censosCarga: { where: { deletedAt: null } }
           }
         }
       }
@@ -1019,14 +1032,21 @@ export const pullData = async (req, res) => {
           alimentadores: proyecto.alimentadores || [],
           inspeccionesTermograficas: (proyecto.inspeccionesTermograficas || []).map(i => ({ ...i, pendiente: Boolean(i.pendiente || elemPendienteMap.get(String(i.id))) })),
           inspeccionesAterramiento: (proyecto.inspeccionesAterramiento || []).map(i => ({ ...i, pendiente: Boolean(i.pendiente || elemPendienteMap.get(String(i.id))) })),
-          inspeccionesTanquesCombustible: (proyecto.inspeccionesTanquesCombustible || []).map(i => ({ ...i, pendiente: Boolean(i.pendiente || elemPendienteMap.get(String(i.id))) }))
+          inspeccionesTanquesCombustible: (proyecto.inspeccionesTanquesCombustible || []).map(i => ({ ...i, pendiente: Boolean(i.pendiente || elemPendienteMap.get(String(i.id))) })),
+          censosCarga: proyecto.censosCarga || []
         };
       })
     }));
 
+    const catalogoArtefactos = await prisma.catalogoArtefacto.findMany({
+      where: { activo: true },
+      orderBy: [{ categoria: 'asc' }, { nombre: 'asc' }]
+    });
+
     return res.status(200).json({
       ok: true,
       data: formattedCompanies,
+      catalogoArtefactos,
       lastSyncTimestamp: new Date().toISOString()
     });
   } catch (error) {

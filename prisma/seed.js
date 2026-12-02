@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import fs from 'fs';
+import path from 'path';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import pg from 'pg';
@@ -44,6 +46,35 @@ async function main() {
     }
   });
   console.log('Usuarios base verificados con éxito (sin modificar usuarios existentes).');
+
+  // Seeding Idempotente del Catálogo Maestro de Artefactos (Censo de Carga)
+  const catalogPath = path.resolve(process.cwd(), 'prisma', 'data', 'catalogo_censo_carga.json');
+  if (fs.existsSync(catalogPath)) {
+    const rawCatalog = JSON.parse(fs.readFileSync(catalogPath, 'utf-8'));
+    const artefactos = Array.isArray(rawCatalog?.artefactos) ? rawCatalog.artefactos : [];
+    const payload = artefactos
+      .filter((item) => item?.slug && item?.nombre)
+      .map((item) => ({
+        slug: String(item.slug),
+        nombre: String(item.nombre),
+        categoria: String(item.categoria || 'General'),
+        perfil: String(item.perfil || 'AMBOS').toUpperCase(),
+        watts: Number(item.watts) || 0,
+        horasDia: Number(item.horasDia) > 0 ? Number(item.horasDia) : 1,
+        horasEstimadas: Boolean(item.horasEstimadas),
+        esSistema: item.esSistema !== undefined ? Boolean(item.esSistema) : true,
+        activo: true
+      }));
+    console.log(`Sincronizando ${payload.length} artefactos en catalogo_artefactos...`);
+    if (payload.length > 0) {
+      await prisma.catalogoArtefacto.createMany({
+        data: payload,
+        skipDuplicates: true
+      });
+    }
+    const totalCatalogo = await prisma.catalogoArtefacto.count();
+    console.log(`Catálogo de artefactos verificado: ${totalCatalogo} registros en catalogo_artefactos.`);
+  }
 
   console.log('--- Seeding completado con éxito ---');
 }

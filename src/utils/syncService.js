@@ -267,7 +267,8 @@ export const ENTITY_SYNC_PRIORITY = {
   'PUNTO_MEDICION': 6,
   'INSPECCION_TERMOGRAFICA': 7,
   'INSPECCION_ATERRAMIENTO': 8,
-  'INSPECCION_TANQUE_COMBUSTIBLE': 9
+  'INSPECCION_TANQUE_COMBUSTIBLE': 9,
+  'CENSO_CARGA': 10
 };
 
 /**
@@ -466,6 +467,7 @@ export async function prepareMutation(item) {
   else if (item.tipo === 'INSPECCION_TERMOGRAFICA') entityName = 'InspeccionTermografica';
   else if (item.tipo === 'INSPECCION_ATERRAMIENTO') entityName = 'InspeccionAterramiento';
   else if (item.tipo === 'INSPECCION_TANQUE_COMBUSTIBLE') entityName = 'InspeccionTanqueCombustible';
+  else if (item.tipo === 'CENSO_CARGA') entityName = 'CensoCarga';
 
   const cleanPayload = stripAllImagePayloads(item.payload || {});
   const mutationData = stripAllImagePayloads(await autoHealMutationDataAsync(entityName, cleanPayload, item));
