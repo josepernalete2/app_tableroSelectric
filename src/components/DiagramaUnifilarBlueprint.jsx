@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import { ZoomIn, ZoomOut, RotateCcw, Maximize, Sparkles, Crop, Check, X, Tag, Layers, Minimize2 } from 'lucide-react';
+import { ZoomIn, ZoomOut, RotateCcw, Maximize, Sparkles, Crop, Check, X, Tag, Layers, Minimize2, Lock, Unlock, MapPin } from 'lucide-react';
 import useStore, { getElementCode } from '../store/useStore';
 
 const CROP_STORAGE_PREFIX = 'selectric_unifilar_crop_';
@@ -344,8 +344,102 @@ export function detectDiagramBranches(nodes = [], emergencyLinks = []) {
   return branches;
 }
 
+export function normalizeSectorName(ubicacion) {
+  if (!ubicacion || typeof ubicacion !== 'string') return '';
+  const cleaned = ubicacion.replace(/\s+/g, ' ').trim();
+  if (!cleaned || cleaned === '—' || cleaned === '-' || /^n\/?a$/i.test(cleaned) || /^sin ubicaci[oó]n$/i.test(cleaned)) {
+    return '';
+  }
+  return cleaned.toUpperCase();
+}
+
+const SECTOR_PALETTE = [
+  { color: '#38bdf8', printStroke: '#0284c7', printFill: '#e0f2fe' }, // Azul técnico
+  { color: '#34d399', printStroke: '#059669', printFill: '#d1fae5' }, // Esmeralda
+  { color: '#fbbf24', printStroke: '#d97706', printFill: '#fef3c7' }, // Ámbar
+  { color: '#a78bfa', printStroke: '#7c3aed', printFill: '#ede9fe' }, // Violeta
+  { color: '#22d3ee', printStroke: '#0891b2', printFill: '#cffafe' }, // Cian
+  { color: '#fb7185', printStroke: '#e11d48', printFill: '#ffe4e6' }, // Rosa pálido
+  { color: '#818cf8', printStroke: '#4f46e5', printFill: '#e0e7ff' }, // Índigo
+  { color: '#2dd4bf', printStroke: '#0d9488', printFill: '#ccfbf1' }  // Teal
+];
+
+function getSectorStyle(sectorName, sectorIndexMap) {
+  if (!sectorName) return null;
+  const idx = sectorIndexMap?.has(sectorName) ? sectorIndexMap.get(sectorName) : 0;
+  return SECTOR_PALETTE[idx % SECTOR_PALETTE.length];
+}
+
 /**
- * Motor de Auto-Compactación por Ramas para aprovechar ~1.45:1 de hoja horizontal.
+ * Agrupa nodos cercanos espacialmente que comparten el mismo sector para dibujar recuadros de zona limpios.
+ */
+export function computeSectorZones(nodes = [], getNodeCoords, sectorIndexMap) {
+  const bySector = new Map();
+  nodes.forEach((n) => {
+    const sec = normalizeSectorName(n.ubicacion || n.datosTecnicos?.ubicacion);
+    if (!sec) return;
+    const pos = getNodeCoords(n.id);
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return;
+    if (!bySector.has(sec)) bySector.set(sec, []);
+    bySector.get(sec).push({ node: n, x: pos.x, y: pos.y });
+  });
+
+  const zones = [];
+  bySector.forEach((items, sectorName) => {
+    if (items.length < 2) return;
+    // Clustering espacial por cercanía para evitar recuadros gigantes cruzando el plano
+    const visited = new Set();
+    const clusters = [];
+    for (let i = 0; i < items.length; i++) {
+      if (visited.has(i)) continue;
+      visited.add(i);
+      const cluster = [items[i]];
+      const q = [items[i]];
+      while (q.length > 0) {
+        const cur = q.shift();
+        for (let j = 0; j < items.length; j++) {
+          if (visited.has(j)) continue;
+          const dx = Math.abs(items[j].x - cur.x);
+          const dy = Math.abs(items[j].y - cur.y);
+          if (dx <= 340 && dy <= 280) {
+            visited.add(j);
+            cluster.push(items[j]);
+            q.push(items[j]);
+          }
+        }
+      }
+      if (cluster.length >= 2) clusters.push(cluster);
+    }
+
+    const style = getSectorStyle(sectorName, sectorIndexMap);
+    clusters.forEach((cl, ci) => {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      cl.forEach(({ node, x, y }) => {
+        const hasKids = Array.isArray(node.children) && node.children.length > 0;
+        minX = Math.min(minX, x - 90);
+        maxX = Math.max(maxX, hasKids ? x + 170 : x + 100);
+        minY = Math.min(minY, y - 55);
+        maxY = Math.max(maxY, hasKids ? y + 48 : y + 86);
+      });
+      zones.push({
+        id: `zone-${sectorName}-${ci}`,
+        sectorName,
+        count: cl.length,
+        style,
+        x: Math.round(minX - 18),
+        y: Math.round(minY - 24),
+        width: Math.round(maxX - minX + 36),
+        height: Math.round(maxY - minY + 38)
+      });
+    });
+  });
+
+  return zones;
+}
+
+/**
+ * Motor de Auto-Compactación por Ramas para aprovechar ~1.45:1 de hoja horizontal,
+ * agrupando hermanos por sector (ubicación) y orden numérico natural.
  */
 export function computeCompactLayout(nodes = [], emergencyLinks = []) {
   if (!Array.isArray(nodes) || nodes.length === 0) return {};
@@ -366,7 +460,16 @@ export function computeCompactLayout(nodes = [], emergencyLinks = []) {
       if (seen.has(id)) return minSiblingGap;
       seen.add(id);
       const n = nodeMap.get(id);
-      const kids = (n?.children || []).filter((cid) => bSet.has(cid));
+      const kids = (n?.children || [])
+        .filter((cid) => bSet.has(cid))
+        .sort((ca, cb) => {
+          const na = nodeMap.get(ca);
+          const nb = nodeMap.get(cb);
+          const sa = normalizeSectorName(na?.ubicacion || na?.datosTecnicos?.ubicacion) || 'ZZZ';
+          const sb = normalizeSectorName(nb?.ubicacion || nb?.datosTecnicos?.ubicacion) || 'ZZZ';
+          if (sa !== sb) return sa.localeCompare(sb, 'es');
+          return String(na?.codigo || na?.nombre || '').localeCompare(String(nb?.codigo || nb?.nombre || ''), 'es', { numeric: true, sensitivity: 'base' });
+        });
       const baseW = kids.length > 0 ? 210 : minSiblingGap;
       if (kids.length === 0) {
         widthMemo.set(id, baseW);
@@ -387,7 +490,16 @@ export function computeCompactLayout(nodes = [], emergencyLinks = []) {
         y: Math.round((depthIdx * levelGap) / 20) * 20
       };
       const n = nodeMap.get(id);
-      const kids = (n?.children || []).filter((cid) => bSet.has(cid));
+      const kids = (n?.children || [])
+        .filter((cid) => bSet.has(cid))
+        .sort((ca, cb) => {
+          const na = nodeMap.get(ca);
+          const nb = nodeMap.get(cb);
+          const sa = normalizeSectorName(na?.ubicacion || na?.datosTecnicos?.ubicacion) || 'ZZZ';
+          const sb = normalizeSectorName(nb?.ubicacion || nb?.datosTecnicos?.ubicacion) || 'ZZZ';
+          if (sa !== sb) return sa.localeCompare(sb, 'es');
+          return String(na?.codigo || na?.nombre || '').localeCompare(String(nb?.codigo || nb?.nombre || ''), 'es', { numeric: true, sensitivity: 'base' });
+        });
       if (kids.length === 0) return;
       const totalW = kids.reduce((acc, cid) => acc + calcSubtreeWidth(cid), 0);
       let cursor = centerX - totalW / 2;
@@ -482,11 +594,30 @@ export default function DiagramaUnifilarBlueprint({
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [animateTransform, setAnimateTransform] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
   const [panStart, setPanStart] = useState({ x: 0, y: 0 });
   const [showTechLabels, setShowTechLabels] = useState(true);
+  const [showSectors, setShowSectors] = useState(true);
+  const [selectedSectorFilter, setSelectedSectorFilter] = useState('ALL');
   const [localViewMode, setLocalViewMode] = useState('schematic'); // 'schematic' | 'circuits'
   const activeViewMode = propViewMode || localViewMode;
+
+  // Candado anti-movimiento accidental: bloqueado por defecto en tablet/touch (< 1024px o pointer: coarse)
+  const [isNodesLocked, setIsNodesLocked] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const isCoarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    return isCoarse || window.innerWidth < 1024;
+  });
+
+  // Refs estables para evitar bucles en ResizeObserver y wheel/pinch nativos
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const panRef = useRef(pan);
+  panRef.current = pan;
+  const lastContainerSizeRef = useRef({ w: 0, h: 0 });
+  const pinchStateRef = useRef(null); // { dist, midX, midY, startZoom, startPanX, startPanY }
+  const dragThresholdMetRef = useRef(false);
 
   // Estados de arrastre de Nodos individuales
   const [activeDragNodeId, setActiveDragNodeId] = useState(null);
@@ -843,8 +974,8 @@ export default function DiagramaUnifilarBlueprint({
     [nodes, getNodeCoords, emergencyLinks, activeViewMode, propExpandedNodeIds]
   );
 
-  // Encajar todo (Centrar todo) usando el bounding box real o el marco de encuadre
-  const handleFitToScreen = useCallback((overrideCoordsMap = null, customBounds = null) => {
+  // Encajar todo (Centrar todo) usando el bounding box real o el marco de encuadre (con guardia de igualdad anti-bucle)
+  const handleFitToScreen = useCallback((overrideCoordsMap = null, customBounds = null, animate = false) => {
     if (!interactive || !containerRef.current || nodes.length === 0) return;
     const rect = containerRef.current.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
@@ -864,9 +995,21 @@ export default function DiagramaUnifilarBlueprint({
     const nextPanX = (width / 2 - bounds.cx) * nextZoom;
     const nextPanY = (height / 2 - bounds.cy) * nextZoom;
 
-    setZoom(nextZoom);
-    setPan({ x: nextPanX, y: nextPanY });
-  }, [interactive, nodes, getNodeCoords, emergencyLinks, contentBounds, width, height]);
+    const curZoom = zoomRef.current;
+    const curPan = panRef.current;
+    if (
+      Math.abs(nextZoom - curZoom) > 0.005 ||
+      Math.abs(nextPanX - curPan.x) > 1 ||
+      Math.abs(nextPanY - curPan.y) > 1
+    ) {
+      setAnimateTransform(Boolean(animate));
+      setZoom(nextZoom);
+      setPan({ x: nextPanX, y: nextPanY });
+    }
+  }, [interactive, nodes, getNodeCoords, emergencyLinks, contentBounds, width, height, activeViewMode, propExpandedNodeIds]);
+
+  const fitToScreenRef = useRef(handleFitToScreen);
+  fitToScreenRef.current = handleFitToScreen;
 
   // Organizar automáticamente (Auto-Layout jerárquico limpio + Fit to Screen)
   const handleAutoOrganize = useCallback(() => {
@@ -922,7 +1065,7 @@ export default function DiagramaUnifilarBlueprint({
     return nodes.some((n) => n.datosTecnicos?.positionX !== undefined && n.datosTecnicos?.positionY !== undefined);
   }, [tempNodePositions, nodes]);
 
-  // Fit inicial y observación de redimensionamiento del contenedor (al ocultar/mostrar paneles)
+  // Fit inicial (solo una vez cuando aparecen nodos)
   const didInitialFitRef = useRef(false);
   useEffect(() => {
     if (!interactive || !containerRef.current) return;
@@ -932,24 +1075,62 @@ export default function DiagramaUnifilarBlueprint({
     }
     if (!didInitialFitRef.current) {
       didInitialFitRef.current = true;
-      const timer = setTimeout(() => handleFitToScreen(), 40);
+      const timer = setTimeout(() => fitToScreenRef.current?.(), 40);
       return () => clearTimeout(timer);
     }
-  }, [interactive, nodes.length, handleFitToScreen]);
+  }, [interactive, nodes.length]);
 
   const activeDragRef = useRef(false);
-  activeDragRef.current = Boolean(activeDragNodeId || isPanning || cropDragState);
+  activeDragRef.current = Boolean(activeDragNodeId || isPanning || cropDragState || pinchStateRef.current);
 
+  // ResizeObserver instanciado UNA SOLA VEZ ([interactive]) con umbral >= 4px anti-bucle
   useEffect(() => {
     if (!interactive || !containerRef.current || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => {
-      if (!activeDragRef.current && nodes.length > 0) {
-        handleFitToScreen();
-      }
+    const el = containerRef.current;
+    const ro = new ResizeObserver((entries) => {
+      if (activeDragRef.current) return;
+      const rect = entries?.[0]?.contentRect || el.getBoundingClientRect();
+      const w = Math.round(rect.width);
+      const h = Math.round(rect.height);
+      const prev = lastContainerSizeRef.current;
+      if (Math.abs(w - prev.w) < 4 && Math.abs(h - prev.h) < 4) return;
+      lastContainerSizeRef.current = { w, h };
+      fitToScreenRef.current?.();
     });
-    ro.observe(containerRef.current);
+    ro.observe(el);
     return () => ro.disconnect();
-  }, [interactive, nodes.length, handleFitToScreen]);
+  }, [interactive]);
+
+  // Listener nativo de wheel con { passive: false } para zoom suave hacia el cursor sin error de consola
+  useEffect(() => {
+    if (!interactive || !containerRef.current) return;
+    const el = containerRef.current;
+    const onNativeWheel = (e) => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const curZoom = zoomRef.current;
+      const curPan = panRef.current;
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      const nextZoom = Math.min(3.5, Math.max(0.2, curZoom * factor));
+      if (Math.abs(nextZoom - curZoom) < 0.0005) return;
+
+      // Zoom exactamente hacia la posición del cursor respecto al centro del contenedor
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = e.clientX - cx;
+      const dy = e.clientY - cy;
+      const ratio = nextZoom / curZoom;
+      const nextPanX = dx - (dx - curPan.x) * ratio;
+      const nextPanY = dy - (dy - curPan.y) * ratio;
+
+      setAnimateTransform(false);
+      setZoom(nextZoom);
+      setPan({ x: nextPanX, y: nextPanY });
+    };
+    el.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onNativeWheel);
+  }, [interactive]);
 
   const startCropDrag = (e, mode) => {
     e.stopPropagation();
@@ -963,12 +1144,14 @@ export default function DiagramaUnifilarBlueprint({
     });
   };
 
-  // PANNING (Arrastrar lienzo completo)
+  // PANNING (Arrastrar lienzo completo — también si candado está activo sobre un nodo)
   const handleCanvasMouseDown = (e) => {
     if (!interactive) return;
     if (e.button !== 0) return; // solo click izquierdo
-    if (e.target.closest('.node-element') || e.target.closest('[data-crop-overlay="true"]')) return;
-    
+    if (e.target.closest('[data-crop-overlay="true"]')) return;
+    if (!isNodesLocked && e.target.closest('.node-element')) return;
+
+    setAnimateTransform(false);
     setIsPanning(true);
     setPanStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
   };
@@ -1014,16 +1197,18 @@ export default function DiagramaUnifilarBlueprint({
       });
     }
 
-    // Manejar arrastre activo del nodo
-    if (interactive && activeDragNodeId) {
-      const deltaX = (e.clientX - dragStartMouse.x) / zoom;
-      const deltaY = (e.clientY - dragStartMouse.y) / zoom;
-      
+    // Manejar arrastre activo del nodo (exige > 8px antes de mover)
+    if (interactive && activeDragNodeId && !isNodesLocked) {
+      const rawDx = e.clientX - dragStartMouse.x;
+      const rawDy = e.clientY - dragStartMouse.y;
+      if (!dragThresholdMetRef.current && Math.hypot(rawDx, rawDy) < 8) return;
+      dragThresholdMetRef.current = true;
+
       setTempNodePositions(prev => ({
         ...prev,
         [activeDragNodeId]: {
-          x: dragStartNodePos.x + deltaX,
-          y: dragStartNodePos.y + deltaY
+          x: dragStartNodePos.x + rawDx / zoom,
+          y: dragStartNodePos.y + rawDy / zoom
         }
       }));
     }
@@ -1031,18 +1216,18 @@ export default function DiagramaUnifilarBlueprint({
 
   const handleCanvasMouseUp = () => {
     setIsPanning(false);
+    pinchStateRef.current = null;
     if (cropDragState) {
       setCropDragState(null);
     }
 
-    // Finalizar arrastre de nodo y guardar
+    // Finalizar arrastre de nodo y guardar solo si superó el umbral de movimiento
     if (activeDragNodeId) {
-      const finalPos = tempNodePositions[activeDragNodeId];
+      const finalPos = dragThresholdMetRef.current ? tempNodePositions[activeDragNodeId] : null;
       if (finalPos) {
-        // Snapping a la rejilla de 20px
         const snappedX = Math.round(finalPos.x / 20) * 20;
         const snappedY = Math.round(finalPos.y / 20) * 20;
-        
+
         const node = nodes.find(n => n.id === activeDragNodeId);
         if (node) {
           updateElementoUnifilar(node.proyectoId, activeDragNodeId, {
@@ -1054,40 +1239,102 @@ export default function DiagramaUnifilarBlueprint({
           });
         }
       }
+      dragThresholdMetRef.current = false;
       setActiveDragNodeId(null);
     }
   };
 
-  // TOUCH SUPPORT para móviles e iPads
+  // MULTI-TOUCH SUPPORT (Pinch-to-Zoom 2 dedos + Pan 1 dedo + Candado anti-movimiento)
   const handleTouchStart = (e) => {
     if (!interactive) return;
-    const touch = e.touches[0];
-    if (e.target.closest('.node-element')) {
-      const nodeEl = e.target.closest('.node-element');
-      const nodeId = nodeEl.dataset.nodeid;
-      const startPos = getNodeCoords(nodeId);
-      
-      setActiveDragNodeId(nodeId);
-      setDragStartMouse({ x: touch.clientX, y: touch.clientY });
-      setDragStartNodePos(startPos);
-    } else {
-      setIsPanning(true);
-      setPanStart({ x: touch.clientX - pan.x, y: touch.clientY - pan.y });
+    setAnimateTransform(false);
+
+    if (e.touches.length === 2) {
+      // Cancelar pan/drag activo e iniciar pinch-to-zoom en el punto medio exacto
+      setIsPanning(false);
+      setActiveDragNodeId(null);
+      dragThresholdMetRef.current = false;
+
+      const t1 = e.touches[0];
+      const t2 = e.touches[1];
+      const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      const midX = (t1.clientX + t2.clientX) / 2;
+      const midY = (t1.clientY + t2.clientY) / 2;
+
+      pinchStateRef.current = {
+        dist: Math.max(10, dist),
+        midX,
+        midY,
+        startZoom: zoomRef.current,
+        startPanX: panRef.current.x,
+        startPanY: panRef.current.y
+      };
+      return;
+    }
+
+    if (e.touches.length === 1) {
+      pinchStateRef.current = null;
+      const touch = e.touches[0];
+      if (!isNodesLocked && e.target.closest('.node-element')) {
+        const nodeEl = e.target.closest('.node-element');
+        const nodeId = nodeEl.dataset.nodeid;
+        const startPos = getNodeCoords(nodeId);
+
+        dragThresholdMetRef.current = false;
+        setActiveDragNodeId(nodeId);
+        setDragStartMouse({ x: touch.clientX, y: touch.clientY });
+        setDragStartNodePos(startPos);
+      } else {
+        setIsPanning(true);
+        setPanStart({ x: touch.clientX - panRef.current.x, y: touch.clientY - panRef.current.y });
+      }
     }
   };
 
   const handleTouchMove = (e) => {
     if (!interactive) return;
+
+    if (e.touches.length === 2 && pinchStateRef.current && containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      const t1 = e.touches[0];
+      const t2 = e.touches[1];
+      const dist = Math.max(10, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY));
+      const midX = (t1.clientX + t2.clientX) / 2;
+      const midY = (t1.clientY + t2.clientY) / 2;
+
+      const p = pinchStateRef.current;
+      const nextZoom = Math.min(3.5, Math.max(0.2, p.startZoom * (dist / p.dist)));
+      const ratio = nextZoom / p.startZoom;
+
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const startDx = p.midX - cx;
+      const startDy = p.midY - cy;
+      const curDx = midX - cx;
+      const curDy = midY - cy;
+
+      const nextPanX = curDx - (startDx - p.startPanX) * ratio;
+      const nextPanY = curDy - (startDy - p.startPanY) * ratio;
+
+      setZoom(nextZoom);
+      setPan({ x: nextPanX, y: nextPanY });
+      return;
+    }
+
+    if (e.touches.length !== 1) return;
     const touch = e.touches[0];
 
-    if (activeDragNodeId) {
-      const deltaX = (touch.clientX - dragStartMouse.x) / zoom;
-      const deltaY = (touch.clientY - dragStartMouse.y) / zoom;
+    if (activeDragNodeId && !isNodesLocked) {
+      const rawDx = touch.clientX - dragStartMouse.x;
+      const rawDy = touch.clientY - dragStartMouse.y;
+      if (!dragThresholdMetRef.current && Math.hypot(rawDx, rawDy) < 8) return;
+      dragThresholdMetRef.current = true;
+
       setTempNodePositions(prev => ({
         ...prev,
         [activeDragNodeId]: {
-          x: dragStartNodePos.x + deltaX,
-          y: dragStartNodePos.y + deltaY
+          x: dragStartNodePos.x + rawDx / zoomRef.current,
+          y: dragStartNodePos.y + rawDy / zoomRef.current
         }
       }));
     } else if (isPanning) {
@@ -1095,18 +1342,6 @@ export default function DiagramaUnifilarBlueprint({
         x: touch.clientX - panStart.x,
         y: touch.clientY - panStart.y
       });
-    }
-  };
-
-  // WHEEL ZOOM
-  const handleWheel = (e) => {
-    if (!interactive) return;
-    e.preventDefault();
-    const scaleFactor = 1.1;
-    if (e.deltaY < 0) {
-      setZoom(prev => Math.min(3, prev * scaleFactor));
-    } else {
-      setZoom(prev => Math.max(0.3, prev / scaleFactor));
     }
   };
 
@@ -1410,6 +1645,44 @@ export default function DiagramaUnifilarBlueprint({
     ? (printDensityBoost || Math.max(1.15, Math.min(2.1, Math.max(contentBounds.width, contentBounds.height) / 1450)))
     : 1;
 
+  // Catálogo normalizado de sectores/ubicaciones + zonas espaciales
+  const { sectorIndexMap, sectorList, sectorZones } = useMemo(() => {
+    const counts = new Map();
+    nodes.forEach((n) => {
+      const sec = normalizeSectorName(n.ubicacion || n.datosTecnicos?.ubicacion);
+      if (!sec) return;
+      counts.set(sec, (counts.get(sec) || 0) + 1);
+    });
+    const list = Array.from(counts.entries())
+      .sort((a, b) => a[0].localeCompare(b[0], 'es'))
+      .map(([name, count], idx) => ({
+        name,
+        count,
+        style: SECTOR_PALETTE[idx % SECTOR_PALETTE.length]
+      }));
+    const idxMap = new Map(list.map((s, idx) => [s.name, idx]));
+    const zones = computeSectorZones(nodes, getNodeCoords, idxMap);
+    return { sectorIndexMap: idxMap, sectorList: list, sectorZones: zones };
+  }, [nodes, getNodeCoords]);
+
+  const handleSelectSector = useCallback((sectorName) => {
+    setSelectedSectorFilter(sectorName);
+    if (!interactive || sectorName === 'ALL') {
+      if (sectorName === 'ALL') handleFitToScreen(null, null, true);
+      return;
+    }
+    const matching = nodes.filter(
+      (n) => normalizeSectorName(n.ubicacion || n.datosTecnicos?.ubicacion) === sectorName
+    );
+    if (matching.length > 0) {
+      const secBounds = computeDiagramBounds(matching, getNodeCoords, [], {
+        viewMode: activeViewMode,
+        expandedNodeIds: propExpandedNodeIds
+      });
+      handleFitToScreen(null, secBounds, true);
+    }
+  }, [interactive, nodes, getNodeCoords, activeViewMode, propExpandedNodeIds, handleFitToScreen]);
+
   return (
     <div 
       className={`w-full select-none ${
@@ -1428,8 +1701,7 @@ export default function DiagramaUnifilarBlueprint({
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleCanvasMouseUp}
-        onWheel={handleWheel}
-        onDoubleClick={() => handleFitToScreen()}
+        onDoubleClick={() => handleFitToScreen(null, null, true)}
         style={!isDarkTheme ? { aspectRatio: `${reportAspect}` } : undefined}
         className={`relative overflow-hidden flex-1 flex items-center justify-center touch-none ${
           isDarkTheme
@@ -1447,7 +1719,10 @@ export default function DiagramaUnifilarBlueprint({
           >
             <button
               type="button"
-              onClick={() => setZoom(prev => Math.max(0.2, prev - 0.15))}
+              onClick={() => {
+                setAnimateTransform(true);
+                setZoom(prev => Math.max(0.2, prev - 0.18));
+              }}
               className="p-2 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl transition-colors cursor-pointer active:scale-95 min-w-[36px] min-h-[36px] flex items-center justify-center"
               title="Alejar (Zoom -)"
             >
@@ -1458,7 +1733,10 @@ export default function DiagramaUnifilarBlueprint({
             </span>
             <button
               type="button"
-              onClick={() => setZoom(prev => Math.min(3, prev + 0.15))}
+              onClick={() => {
+                setAnimateTransform(true);
+                setZoom(prev => Math.min(3.5, prev + 0.18));
+              }}
               className="p-2 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl transition-colors cursor-pointer active:scale-95 min-w-[36px] min-h-[36px] flex items-center justify-center"
               title="Acercar (Zoom +)"
             >
@@ -1469,13 +1747,57 @@ export default function DiagramaUnifilarBlueprint({
 
             <button
               type="button"
-              onClick={() => handleFitToScreen()}
+              onClick={() => setIsNodesLocked((v) => !v)}
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 min-h-[36px] border ${
+                isNodesLocked
+                  ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                  : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+              }`}
+              title={isNodesLocked ? 'Modo navegación: arrastrar mueve el plano sin mover equipos' : 'Modo edición: permite arrastrar equipos (> 8px)'}
+            >
+              {isNodesLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+              <span>{isNodesLocked ? 'Bloqueado' : 'Mover Equipos'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleFitToScreen(null, null, true)}
               className="px-2.5 py-1.5 hover:bg-slate-800 text-slate-200 hover:text-amber-400 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 min-h-[36px]"
               title="Ajustar zoom y centrado para ver todo el diagrama"
             >
               <Maximize className="w-3.5 h-3.5 text-amber-400" />
               <span>Centrar todo</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setShowSectors((v) => !v)}
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 min-h-[36px] border ${
+                showSectors
+                  ? 'bg-violet-500/15 border-violet-500/40 text-violet-300'
+                  : 'border-transparent hover:bg-slate-800 text-slate-300'
+              }`}
+              title="Mostrar u ocultar recuadros de zonas por ubicación/sector"
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Sectores</span>
+            </button>
+
+            {sectorList.length > 0 && (
+              <select
+                value={selectedSectorFilter}
+                onChange={(e) => handleSelectSector(e.target.value)}
+                className="bg-slate-950 border border-slate-700/80 text-slate-200 text-[11px] font-bold rounded-xl px-2 py-1.5 min-h-[36px] max-w-[165px] cursor-pointer focus:outline-none focus:border-amber-500"
+                title="Filtrar / Ubicar Sector en el plano"
+              >
+                <option value="ALL">Todos los sectores ({nodes.length})</option>
+                {sectorList.map((sec) => (
+                  <option key={sec.name} value={sec.name}>
+                    {sec.name} ({sec.count})
+                  </option>
+                ))}
+              </select>
+            )}
 
             <button
               type="button"
@@ -1590,7 +1912,7 @@ export default function DiagramaUnifilarBlueprint({
               height: `${height}px`,
               transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px)) scale(${zoom})`,
               transformOrigin: 'center center',
-              transition: activeDragNodeId || isPanning || cropDragState ? 'none' : 'transform 0.15s ease-out'
+              transition: animateTransform && !activeDragNodeId && !isPanning && !cropDragState ? 'transform 0.18s ease-out' : 'none'
             } : {
               width: '100%',
               height: '100%'
@@ -1659,6 +1981,54 @@ export default function DiagramaUnifilarBlueprint({
               {/* Fondo Rejilla CAD (cubre ampliamente incluso coordenadas negativas o muy grandes) */}
               {isDarkTheme && (
                 <rect x={gridMinX} y={gridMinY} width={gridW} height={gridH} fill="url(#cad-grid)" />
+              )}
+
+              {/* 0. Recuadros de Zona / Sector por Ubicación (detrás de líneas y nodos) */}
+              {showSectors && sectorZones.length > 0 && (
+                <g data-sector-zones="true">
+                  {sectorZones.map((z) => {
+                    const isDimmed = selectedSectorFilter !== 'ALL' && selectedSectorFilter !== z.sectorName;
+                    const strokeCol = isDarkTheme ? z.style.color : '#94a3b8';
+                    const fillCol = isDarkTheme ? z.style.color : z.style.printFill;
+                    const pillW = Math.min(240, z.sectorName.length * 6.2 + 26);
+                    return (
+                      <g key={z.id} opacity={isDimmed ? 0.18 : 1}>
+                        <rect
+                          x={z.x}
+                          y={z.y}
+                          width={z.width}
+                          height={z.height}
+                          rx="8"
+                          fill={fillCol}
+                          fillOpacity={isDarkTheme ? 0.08 : 0.28}
+                          stroke={strokeCol}
+                          strokeWidth={isDarkTheme ? '1.4' : '1.1'}
+                          strokeDasharray="6,4"
+                        />
+                        <rect
+                          x={z.x + 8}
+                          y={z.y - 9}
+                          width={pillW}
+                          height="17"
+                          rx="4"
+                          fill={isDarkTheme ? '#0f172a' : '#ffffff'}
+                          stroke={strokeCol}
+                          strokeWidth="1"
+                        />
+                        <text
+                          x={z.x + 15}
+                          y={z.y + 3}
+                          fontSize={isDarkTheme ? '8' : String(Math.round(8.5 * scaleBoost * 10) / 10)}
+                          fontWeight="bold"
+                          fill={isDarkTheme ? z.style.color : '#0f172a'}
+                          className="font-mono select-none"
+                        >
+                          {`● ${z.sectorName} (${z.count})`}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </g>
               )}
 
               {/* 1. Líneas Conectoras Primarias / Normales (CAD Ortogonal con flechas, breaker y etiquetas) */}
@@ -1830,20 +2200,25 @@ export default function DiagramaUnifilarBlueprint({
                 const plateW = Math.round(maxLineChars * (nameFont * 0.6) + 12);
                 const plateH = nameLines.length * lineStep + (techSub ? subFont + 6 : 4);
                 const labelBaseY = cabMetrics ? cabMetrics.boxH - 4 : 34;
+                const nodeSector = normalizeSectorName(node.ubicacion || node.datosTecnicos?.ubicacion);
+                const nodeSectorStyle = nodeSector ? getSectorStyle(nodeSector, sectorIndexMap) : null;
+                const isSectorDimmed = selectedSectorFilter !== 'ALL' && nodeSector !== selectedSectorFilter;
 
                 return (
                   <g
                     key={node.id}
                     transform={`translate(${coords.x}, ${coords.y})`}
                     data-nodeid={node.id}
-                    className="node-element group cursor-grab active:cursor-grabbing"
+                    opacity={isSectorDimmed ? 0.22 : 1}
+                    className={`node-element group ${isNodesLocked ? 'cursor-grab active:cursor-grabbing' : 'cursor-move'}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (onNodeSelect) onNodeSelect(node);
                     }}
                     onMouseDown={(e) => {
-                      if (!interactive) return;
+                      if (!interactive || isNodesLocked) return;
                       e.stopPropagation();
+                      dragThresholdMetRef.current = false;
                       setActiveDragNodeId(node.id);
                       setDragStartMouse({ x: e.clientX, y: e.clientY });
                       setDragStartNodePos(coords);
@@ -1982,6 +2357,30 @@ export default function DiagramaUnifilarBlueprint({
                         </text>
                       )
                     )}
+
+                    {/* Micro-pastilla de sector / ubicación */}
+                    {nodeSector && nodeSectorStyle && !cabMetrics && (() => {
+                      const secY = hasChildren
+                        ? Math.max(24, nameLines.length * lineStep + (techSub ? subFont + 6 : 4))
+                        : labelBaseY + nameLines.length * lineStep + (techSub ? subFont + 8 : 6);
+                      const secX = hasChildren ? 34 : 0;
+                      const secAnchor = hasChildren ? 'start' : 'middle';
+                      const secFont = isDarkTheme ? 6.5 : Math.round(7.5 * scaleBoost * 10) / 10;
+                      const secShort = nodeSector.slice(0, 22);
+                      return (
+                        <text
+                          x={secX}
+                          y={secY}
+                          textAnchor={secAnchor}
+                          fontSize={secFont}
+                          fontWeight="bold"
+                          fill={isDarkTheme ? nodeSectorStyle.color : nodeSectorStyle.printStroke}
+                          className="font-mono select-none"
+                        >
+                          {`● ${secShort}`}
+                        </text>
+                      );
+                    })()}
                   </g>
                 );
               })}

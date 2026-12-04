@@ -489,9 +489,9 @@ export default function ModalDiagramaUnifilar({
   useEffect(() => {
     if (selectedNode) {
       const updated = elementos.find(el => el.id === selectedNode.id);
-      if (updated) {
+      if (updated && updated !== selectedNode) {
         setSelectedNode(updated);
-      } else {
+      } else if (!updated) {
         setSelectedNode(null);
       }
     }
