@@ -8,11 +8,12 @@ import { parseMagnitude } from './calculoTransformador';
 export const calcularPotenciaEstimadaTablero = (tablero) => {
   if (!tablero) {
     return {
-      kva: 0,
-      kw: 0,
-      texto: '0.0 kVA',
+      kva: null,
+      kw: null,
+      texto: 'Sin medición',
       metodo: 'SIN_DATOS',
-      etiquetaCorta: '0 kVA'
+      metodoLabel: 'Sin datos',
+      etiquetaCorta: 'Sin medición'
     };
   }
 
@@ -26,7 +27,7 @@ export const calcularPotenciaEstimadaTablero = (tablero) => {
     }
   }
 
-  // Si ya tiene una potencia explícita definida en kva / kw
+  // 1. Potencia nominal explícita definida en kva / kw
   const parsedKva = parseMagnitude(dt.kva, 'kVA');
   if (parsedKva != null && parsedKva > 0) {
     const kvaVal = parsedKva;
@@ -37,7 +38,8 @@ export const calcularPotenciaEstimadaTablero = (tablero) => {
       kw: kwVal,
       texto: `${kvaVal.toFixed(1)} kVA (${kwVal.toFixed(1)} kW)`,
       etiquetaCorta: `${kvaVal.toFixed(1)} kVA`,
-      metodo: 'NOMINAL_DIRECTO'
+      metodo: 'NOMINAL_DIRECTO',
+      metodoLabel: 'Nominal'
     };
   }
 
@@ -114,25 +116,19 @@ export const calcularPotenciaEstimadaTablero = (tablero) => {
       kw: parseFloat(kwCalculado.toFixed(1)),
       texto: `${kvaCalculado.toFixed(1)} kVA (${kwCalculado.toFixed(1)} kW)`,
       etiquetaCorta: `${kvaCalculado.toFixed(1)} kVA`,
-      metodo: 'MEDICION_OPERATIVA'
+      metodo: 'MEDICION_OPERATIVA',
+      metodoLabel: 'Medición en barras'
     };
   }
 
-  // 2. Método Sumatoria de Cargas Conectadas (Circuitos)
+  // 2. Método Sumatoria real de Cargas Conectadas en Watts (Circuitos)
   const circuits = tablero.circuits || dt.circuits || [];
   let sumaWatts = 0;
-  let sumaAmpCircuitos = 0;
 
   if (Array.isArray(circuits) && circuits.length > 0) {
-    circuits.forEach(c => {
+    circuits.forEach((c) => {
       const w = parseFloat(c.potenciaWatts || c.ficha?.potenciaWatts || 0);
       if (w > 0) sumaWatts += w;
-
-      const amp = parseFloat(c.breaker?.amp || c.amperaje || 0);
-      if (amp > 0) {
-        const polesCount = Array.isArray(c.poles) ? c.poles.length : (c.numPolos || 1);
-        sumaAmpCircuitos += amp * polesCount;
-      }
     });
   }
 
@@ -144,54 +140,19 @@ export const calcularPotenciaEstimadaTablero = (tablero) => {
       kw: parseFloat(kwCalculado.toFixed(1)),
       texto: `${kvaCalculado.toFixed(1)} kVA (${kwCalculado.toFixed(1)} kW)`,
       etiquetaCorta: `${kvaCalculado.toFixed(1)} kVA`,
-      metodo: 'SUMATORIA_CARGAS'
+      metodo: 'SUMATORIA_CARGAS',
+      metodoLabel: 'Cargas registradas'
     };
   }
 
-  // 3. Método Capacidad del Breaker Principal (Protección General)
-  const bp = tablero.breakerPrincipal || dt.breakerPrincipal || {};
-  const breakerAmp = parseFloat(bp.amp || bp.amperaje || dt.amperajePrincipal || 0);
-
-  if (breakerAmp > 0) {
-    // S = √3 * V_LL * I_breaker
-    const kvaCapacidad = (Math.sqrt(3) * vLL * breakerAmp) / 1000;
-    const kwCapacidad = kvaCapacidad * 0.9;
-
-    return {
-      kva: parseFloat(kvaCapacidad.toFixed(1)),
-      kw: parseFloat(kwCapacidad.toFixed(1)),
-      texto: `${kvaCapacidad.toFixed(1)} kVA (${kwCapacidad.toFixed(1)} kW)`,
-      etiquetaCorta: `${kvaCapacidad.toFixed(1)} kVA`,
-      metodo: 'CAPACIDAD_BREAKER'
-    };
-  }
-
-  // 4. Método Estimación por suma de breakers con factor de diversidad (40%)
-  if (sumaAmpCircuitos > 0) {
-    const iDiversificado = (sumaAmpCircuitos / 3) * 0.40;
-    const kvaDiversificado = (Math.sqrt(3) * vLL * iDiversificado) / 1000;
-    const kwDiversificado = kvaDiversificado * 0.9;
-
-    return {
-      kva: parseFloat(kvaDiversificado.toFixed(1)),
-      kw: parseFloat(kwDiversificado.toFixed(1)),
-      texto: `${kvaDiversificado.toFixed(1)} kVA (${kwDiversificado.toFixed(1)} kW)`,
-      etiquetaCorta: `${kvaDiversificado.toFixed(1)} kVA`,
-      metodo: 'DIVERSIDAD_CIRCUITOS'
-    };
-  }
-
-  // 5. Fallback por número de polos
-  const maxPoles = parseInt(dt.maxPoles || tablero.maxPoles || 24, 10);
-  const kvaEstimadoPolos = (maxPoles * 0.8).toFixed(1);
-  const kwEstimadoPolos = (kvaEstimadoPolos * 0.9).toFixed(1);
-
+  // Sin medición operativa ni cargas reales registradas: no inventar potencia
   return {
-    kva: parseFloat(kvaEstimadoPolos),
-    kw: parseFloat(kwEstimadoPolos),
-    texto: `${kvaEstimadoPolos} kVA (${kwEstimadoPolos} kW)`,
-    etiquetaCorta: `${kvaEstimadoPolos} kVA`,
-    metodo: 'ESTIMADO_POLOS'
+    kva: null,
+    kw: null,
+    texto: 'Sin medición',
+    etiquetaCorta: 'Sin medición',
+    metodo: 'SIN_MEDICION',
+    metodoLabel: 'Sin medición'
   };
 };
 

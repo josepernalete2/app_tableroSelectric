@@ -21,7 +21,7 @@
       "divisorKwhKva": 300
     },
     "COMERCIAL": {
-      "fp": 0.9,
+      "fp": 0.9,  
       "factorDemanda": 0.6,
       "diasMes": 30,
       "divisorKwhKva": 300

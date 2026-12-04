@@ -19,9 +19,12 @@ import PuntoMedicionComponent from '../components/PuntoMedicionComponent';
 import CcmComponent from '../components/CcmComponent';
 import DiagramaUnifilarBlueprint, { getSavedDiagramCrop } from '../components/DiagramaUnifilarBlueprint';
 import { printUnifilarA4Landscape } from '../components/ModalDiagramaUnifilar';
+import { exportarInformeADocx } from '../utils/exportInformeDocx';
 import {
   ArrowLeft,
   Printer,
+  FileDown,
+  Loader2,
   BookOpen,
   FileText,
   Zap,
@@ -161,6 +164,8 @@ export default function InformeCompiladoView() {
 
   // Modo Edición y Filtro del Informe
   const [isEditingReport, setIsEditingReport] = useState(false);
+  const [isExportingWord, setIsExportingWord] = useState(false);
+  const [wordExportNotice, setWordExportNotice] = useState(null);
   const [elementTypeFilter, setElementTypeFilter] = useState('ALL');
   const [coverTitle, setCoverTitle] = useState('INFORME TÉCNICO DE AUDITORÍA ELÉCTRICA Y DIAGRAMA UNIFILAR');
   const [coverSubtitle, setCoverSubtitle] = useState('Levantamiento de Campo, Evaluación de Cargas y Conformidad Normativa');
@@ -209,32 +214,18 @@ export default function InformeCompiladoView() {
     window.scrollTo(0, 0);
   }, []);
 
-  if (!company || !proyecto) {
-    return (
-      <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col items-center justify-center p-6 text-center space-y-4">
-        <h2 className="text-lg font-bold">Proyecto o Empresa no encontrado</h2>
-        <button
-          onClick={() => navigate(`/empresa/${companyId || ''}`)}
-          className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-xs rounded-xl font-bold transition-all cursor-pointer"
-        >
-          Volver
-        </button>
-      </div>
-    );
-  }
-
   // Datos del responsable y ubicación
-  const responsableNombre = proyecto.responsableNombre || (typeof proyecto.responsable === 'object' ? proyecto.responsable?.nombre : proyecto.responsable) || company?.contactoPrincipal || company?.responsable || 'Ingeniero Responsable';
-  const responsableTelefono = proyecto.responsableTelefono || (typeof proyecto.responsable === 'object' ? proyecto.responsable?.telefono : '') || company?.telefono || '—';
-  const responsableEmail = proyecto.responsableEmail || (typeof proyecto.responsable === 'object' ? proyecto.responsable?.email : '') || company?.email || '—';
-  const direccionUbicacion = proyecto.direccion || proyecto.ubicacion || company?.direccion || company?.ubicacion || 'Ubicación de Planta / Sede Principal';
+  const responsableNombre = proyecto?.responsableNombre || (typeof proyecto?.responsable === 'object' ? proyecto?.responsable?.nombre : proyecto?.responsable) || company?.contactoPrincipal || company?.responsable || 'Ingeniero Responsable';
+  const responsableTelefono = proyecto?.responsableTelefono || (typeof proyecto?.responsable === 'object' ? proyecto?.responsable?.telefono : '') || company?.telefono || '—';
+  const responsableEmail = proyecto?.responsableEmail || (typeof proyecto?.responsable === 'object' ? proyecto?.responsable?.email : '') || company?.email || '—';
+  const direccionUbicacion = proyecto?.direccion || proyecto?.ubicacion || company?.direccion || company?.ubicacion || 'Ubicación de Planta / Sede Principal';
 
-  // Colecciones base ordenadas
-  const elementos = sortElementsByOrder(proyecto.elementosUnifilares || proyecto.tableros || []);
-  const subestaciones = sortElementsByOrder(proyecto.inspeccionesSubestacion || proyecto.subestaciones || []);
+  // Colecciones base ordenadas (protegidas cuando company/proyecto aún hidratan)
+  const elementos = sortElementsByOrder(proyecto?.elementosUnifilares || proyecto?.tableros || []);
+  const subestaciones = sortElementsByOrder(proyecto?.inspeccionesSubestacion || proyecto?.subestaciones || []);
 
   const puntosMedicionRaw = [
-    ...(proyecto.puntosMedicion || []),
+    ...(proyecto?.puntosMedicion || []),
     ...elementos
       .filter((e) => e.tipoElemento === 'PUNTO_SUMINISTRO' || e.tipoElemento === 'PUNTO_MEDICION')
       .map((e) => ({
@@ -252,7 +243,7 @@ export default function InformeCompiladoView() {
   );
 
   const ccmListRaw = [
-    ...(proyecto.ccmList || []),
+    ...(proyecto?.ccmList || []),
     ...elementos
       .filter((e) => e.tipoElemento === 'CCM')
       .map((e) => ({
@@ -368,19 +359,47 @@ export default function InformeCompiladoView() {
     return elementos.filter((e) => (e.tipoElemento || 'TABLERO') === elementTypeFilter);
   }, [elementos, elementTypeFilter]);
 
-  // Totales ejecutivos (calculados sobre la vista activa)
+  // Totales ejecutivos (calculados sobre la vista activa sin inventar cargas ni sumar cascadas sin medición)
   const kpiStats = useMemo(() => {
-    const totalTablerosKva = vTableros.reduce((acc, t) => acc + (calcularPotenciaEstimadaTablero(t).kva || 0), 0);
-    const totalTrafoKva = vTransformadores.reduce((acc, t) => {
+    const parseTrafoKvaVal = (raw) => {
+      if (raw === undefined || raw === null) return 0;
+      const s = String(raw).trim().replace(/,/g, '.');
+      const bankMatch = s.match(/(\d+(?:\.\d+)?)\s*[xX*×]\s*(\d+(?:\.\d+)?)/);
+      if (bankMatch) {
+        const qty = parseFloat(bankMatch[1]);
+        const unit = parseFloat(bankMatch[2]);
+        if (!isNaN(qty) && !isNaN(unit)) return qty * unit;
+      }
+      const singleMatch = s.match(/(\d+(?:\.\d+)?)/);
+      if (singleMatch) {
+        const v = parseFloat(singleMatch[1]);
+        return isNaN(v) ? 0 : v;
+      }
+      return 0;
+    };
+
+    let totalTablerosKvaNum = 0;
+    let tablerosMedidosCount = 0;
+    vTableros.forEach((t) => {
+      const est = calcularPotenciaEstimadaTablero(t);
+      if (est.kva !== null && est.kva > 0) {
+        totalTablerosKvaNum += est.kva;
+        tablerosMedidosCount += 1;
+      }
+    });
+
+    const totalTrafoKvaNum = vTransformadores.reduce((acc, t) => {
       const dt = parseDtSafe(t.datosTecnicos);
-      const val = parseFloat(String(dt.kva || dt.capacidadKva || dt.potenciaKva || '0').replace(/[^\d.]/g, ''));
-      return acc + (isNaN(val) ? 0 : val);
+      const raw = dt.kva || dt.capacidadKva || dt.potenciaKva || dt.potencia || '0';
+      return acc + parseTrafoKvaVal(raw);
     }, 0);
-    const totalGenKva = vGeneradores.reduce((acc, g) => {
+
+    const totalGenKvaNum = vGeneradores.reduce((acc, g) => {
       const dt = parseDtSafe(g.datosTecnicos);
-      const val = parseFloat(String(dt.kva || dt.potenciaKva || '0').replace(/[^\d.]/g, ''));
+      const val = parseFloat(String(dt.kva || dt.potenciaKva || '0').replace(/,/g, '.').replace(/[^\d.]/g, ''));
       return acc + (isNaN(val) ? 0 : val);
     }, 0);
+
     const totalActivosVisibles =
       vPuntosMedicion.length +
       vTransformadores.length +
@@ -393,11 +412,17 @@ export default function InformeCompiladoView() {
       vOtros.length +
       vPuestasTierraLegacy.length;
 
+    const formatKvaSum = (num) => {
+      const rounded = Math.round(num * 10) / 10;
+      return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+    };
+
     return {
       totalActivosVisibles,
-      totalTablerosKva: totalTablerosKva.toFixed(1),
-      totalTrafoKva: totalTrafoKva.toFixed(0),
-      totalGenKva: totalGenKva.toFixed(0)
+      tablerosMedidosCount,
+      totalTablerosKva: tablerosMedidosCount > 0 ? totalTablerosKvaNum.toFixed(1) : '—',
+      totalTrafoKva: formatKvaSum(totalTrafoKvaNum),
+      totalGenKva: formatKvaSum(totalGenKvaNum)
     };
   }, [
     vPuntosMedicion.length,
@@ -761,11 +786,81 @@ export default function InformeCompiladoView() {
   const fechaEmision = new Date().toLocaleDateString('es-ES', { day: '2-digit', month: 'long', year: 'numeric' });
   const currentYear = new Date().getFullYear();
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
     setIsEditingReport(false);
-    setTimeout(() => {
-      window.print();
-    }, 150);
+    await new Promise((r) => setTimeout(r, 120));
+    try {
+      const imgs = Array.from(document.querySelectorAll('.informe-carta-container img'));
+      const pending = imgs.filter((img) => !img.complete);
+      if (pending.length > 0) {
+        await Promise.race([
+          Promise.all(
+            pending.map(
+              (img) =>
+                new Promise((resolve) => {
+                  img.addEventListener('load', resolve, { once: true });
+                  img.addEventListener('error', resolve, { once: true });
+                })
+            )
+          ),
+          new Promise((resolve) => setTimeout(resolve, 3000))
+        ]);
+      }
+    } catch {
+      // Continuar con impresión aunque falle la espera de imágenes
+    }
+    window.print();
+  };
+
+  const handleExportWord = async () => {
+    if (isExportingWord) return;
+    setIsEditingReport(false);
+    setIsExportingWord(true);
+    setWordExportNotice(null);
+    try {
+      await new Promise((r) => setTimeout(r, 80));
+      const res = await exportarInformeADocx({
+        company,
+        proyecto,
+        coverTitle,
+        coverSubtitle,
+        introText,
+        direccionUbicacion,
+        responsableNombre,
+        responsableTelefono,
+        responsableEmail,
+        fechaEmision,
+        currentYear,
+        kpiStats,
+        vPuntosMedicion,
+        vTransformadores,
+        vGeneradores,
+        vTransferencias,
+        vTableros,
+        vBancosCondensadores,
+        vCcmList,
+        vSubestaciones,
+        vOtros,
+        diagramElementos,
+        todosElementosJerarquia,
+        auditFindings,
+        sptConsolidatedRows,
+        activeRecommendations,
+        conclusionSummaryItems
+      });
+      setWordExportNotice({
+        type: 'ok',
+        text: `Documento Word (.docx) descargado: ${res.fileName} (${Math.max(1, Math.round(res.size / 1024))} KB)`
+      });
+    } catch (err) {
+      setWordExportNotice({
+        type: 'error',
+        text: err?.message || 'No se pudo generar el documento Word.'
+      });
+    } finally {
+      setIsExportingWord(false);
+      setTimeout(() => setWordExportNotice(null), 5000);
+    }
   };
 
   const handleUpdateElemento = (elementoId, updatedData) => {
@@ -794,9 +889,9 @@ export default function InformeCompiladoView() {
       ...(eliminarFoto
         ? { foto: null, fotoBlob: null, eliminarFoto: true }
         : {
-            ...(foto !== undefined ? { foto } : {}),
-            ...(fotoBlob !== undefined ? { fotoBlob } : {})
-          }),
+          ...(foto !== undefined ? { foto } : {}),
+          ...(fotoBlob !== undefined ? { fotoBlob } : {})
+        }),
       observacionesGenerales,
       ...(datosTecnicos?.circuits ? { circuits: datosTecnicos.circuits } : {}),
       datosTecnicos
@@ -823,14 +918,39 @@ export default function InformeCompiladoView() {
       if (target) handleUpdateSubestacion(row.id, { ...target, observacionesGenerales: obsValue });
       return;
     }
-    if ((proyecto.puntosMedicion || []).some((p) => p.id === row.id)) {
+    if ((proyecto?.puntosMedicion || []).some((p) => p.id === row.id)) {
       updatePuntoMedicion(proyectoId, row.id, { ...row.raw, observacionesGenerales: obsValue, observaciones: obsValue });
       return;
     }
-    if ((proyecto.ccmList || []).some((c) => c.id === row.id)) {
+    if ((proyecto?.ccmList || []).some((c) => c.id === row.id)) {
       updateCcm(proyectoId, row.id, { ...row.raw, observacionesGenerales: obsValue });
     }
   };
+
+  if (!company || !proyecto) {
+    const isHydrating = !Array.isArray(companies) || companies.length === 0;
+    return (
+      <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col items-center justify-center p-6 text-center space-y-4">
+        {isHydrating ? (
+          <>
+            <Loader2 className="w-7 h-7 animate-spin text-amber-400" />
+            <h2 className="text-lg font-bold">Cargando informe del proyecto...</h2>
+            <p className="text-xs text-slate-400 max-w-sm">
+              Sincronizando datos de la empresa y el proyecto.
+            </p>
+          </>
+        ) : (
+          <h2 className="text-lg font-bold">Proyecto o Empresa no encontrado</h2>
+        )}
+        <button
+          onClick={() => navigate(`/empresa/${companyId || ''}`)}
+          className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-xs rounded-xl font-bold transition-all cursor-pointer"
+        >
+          Volver
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans antialiased print:bg-white print:text-slate-900">
@@ -858,11 +978,10 @@ export default function InformeCompiladoView() {
           <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
             <button
               onClick={() => setIsEditingReport(!isEditingReport)}
-              className={`px-3.5 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-2 text-xs font-bold shadow-md ${
-                isEditingReport
-                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                  : 'bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700'
-              }`}
+              className={`px-3.5 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-2 text-xs font-bold shadow-md ${isEditingReport
+                ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                : 'bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700'
+                }`}
             >
               {isEditingReport ? (
                 <>
@@ -878,13 +997,31 @@ export default function InformeCompiladoView() {
             </button>
 
             <button
-              onClick={handlePrint}
-              className="px-4 py-2 bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 rounded-xl transition-all cursor-pointer flex items-center gap-2 text-xs font-black shadow-md"
+              onClick={handleExportWord}
+              disabled={isExportingWord}
+              className="px-4 py-2 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 disabled:cursor-not-allowed active:scale-95 text-slate-950 rounded-xl transition-all cursor-pointer flex items-center gap-2 text-xs font-black shadow-md"
             >
-              <Printer className="w-4 h-4" />
-              {isFiltered ? 'Imprimir / PDF (Filtro Activo)' : 'Imprimir / Exportar a PDF (Carta)'}
+              {isExportingWord ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
+              {isExportingWord ? 'Generando .docx (procesando fotos y plano)...' : (isFiltered ? 'Descargar Informe Word (.docx) (Filtro Activo)' : 'Descargar Informe Word (.docx)')}
+            </button>
+            <button
+              onClick={handlePrint}
+              className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 active:scale-95 text-slate-200 rounded-xl transition-all cursor-pointer flex items-center gap-2 text-xs font-bold shadow-sm"
+            >
+              <Printer className="w-4 h-4 text-slate-400" />
+              Imprimir / PDF
             </button>
           </div>
+          {wordExportNotice && (
+            <div
+              className={`w-full max-w-5xl mx-auto px-3 py-2 rounded-lg text-xs font-semibold border ${wordExportNotice.type === 'ok'
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                : 'bg-red-500/15 border-red-500/40 text-red-300'
+                }`}
+            >
+              {wordExportNotice.text}
+            </div>
+          )}
         </div>
 
         {/* Filtro de Elementos Registrados dentro del Informe */}
@@ -899,17 +1036,15 @@ export default function InformeCompiladoView() {
                 key={chip.id}
                 type="button"
                 onClick={() => setElementTypeFilter(chip.id)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
-                  isActive
-                    ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-sm font-black'
-                    : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-amber-500/40 hover:text-amber-400'
-                }`}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${isActive
+                  ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-sm font-black'
+                  : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-amber-500/40 hover:text-amber-400'
+                  }`}
               >
                 <span>{chip.label}</span>
                 <span
-                  className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${
-                    isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-slate-900 text-slate-400'
-                  }`}
+                  className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-slate-900 text-slate-400'
+                    }`}
                 >
                   {chip.count}
                 </span>
@@ -929,9 +1064,9 @@ export default function InformeCompiladoView() {
       </div>
 
       {/* DOCUMENTO COMPILADO (Formato Carta) */}
-      <div className="w-full max-w-5xl mx-auto p-4 md:p-8 space-y-10 bg-slate-900/40 md:rounded-3xl border border-slate-900/60 my-6 shadow-2xl print:my-0 print:p-0 print:border-none print:bg-white print:text-black print:shadow-none print:max-w-full">
+      <div className="informe-carta-container w-full max-w-[816px] mx-auto p-4 md:p-8 space-y-10 bg-slate-900/40 md:rounded-3xl border border-slate-900/60 my-6 shadow-2xl print:my-0 print:p-0 print:border-none print:bg-white print:text-black print:shadow-none print:max-w-full">
         {/* ================= 1. PORTADA EJECUTIVA (Hoja 1) ================= */}
-        <div className="page-break-after flex flex-col justify-between py-12 px-8 text-center bg-slate-950 border border-slate-800 rounded-2xl print:bg-white print:text-black print:border-none print:p-6 min-h-[90vh] print:min-h-screen">
+        <div className="page-break-after flex flex-col justify-between py-12 px-8 text-center bg-slate-950 border border-slate-800 rounded-2xl print:bg-white print:text-black print:border-none print:p-6 min-h-[90vh] print:min-h-[245mm] print:h-[245mm] print:max-h-[245mm]">
           {/* Cabecera de Portada */}
           <div className="flex justify-between items-center border-b border-slate-800 pb-4 print:border-slate-300 w-full text-left">
             <div className="flex items-center gap-2">
@@ -1180,8 +1315,10 @@ export default function InformeCompiladoView() {
                 <span className="text-lg font-black text-amber-400 print:text-slate-950 font-mono">{kpiStats.totalActivosVisibles}</span>
               </div>
               <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 print:bg-slate-50 print:border-slate-300">
-                <span className="text-[9.5px] font-bold uppercase text-slate-400 print:text-slate-600 block">Potencia Est. Paneles</span>
-                <span className="text-lg font-black text-sky-400 print:text-slate-950 font-mono">{kpiStats.totalTablerosKva} kVA</span>
+                <span className="text-[9.5px] font-bold uppercase text-slate-400 print:text-slate-600 block">Potencia Medida Paneles</span>
+                <span className="text-lg font-black text-sky-400 print:text-slate-950 font-mono">
+                  {kpiStats.totalTablerosKva === '—' ? '—' : `${kpiStats.totalTablerosKva} kVA`}
+                </span>
               </div>
               <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 print:bg-slate-50 print:border-slate-300">
                 <span className="text-[9.5px] font-bold uppercase text-slate-400 print:text-slate-600 block">Cap. Transformación</span>
@@ -1644,11 +1781,10 @@ export default function InformeCompiladoView() {
             </p>
 
             <div className="flex flex-wrap items-center justify-between gap-2 no-print">
-              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
-                getSavedDiagramCrop(proyectoId)
-                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-                  : 'bg-slate-900 border-slate-700 text-slate-300'
-              }`}>
+              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${getSavedDiagramCrop(proyectoId)
+                ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                : 'bg-slate-900 border-slate-700 text-slate-300'
+                }`}>
                 {getSavedDiagramCrop(proyectoId) ? 'Encuadre Personalizado' : 'Encuadre Automático'}
               </span>
               <button
@@ -1789,13 +1925,12 @@ export default function InformeCompiladoView() {
                         </td>
                         <td className="py-2 px-2.5 align-top">
                           <span
-                            className={`inline-block px-2 py-0.5 rounded text-[9.5px] font-bold border ${
-                              f.severidad === 'ALTA'
-                                ? 'bg-red-950/60 text-red-400 border-red-800/60 print:bg-red-50 print:text-red-900 print:border-red-400'
-                                : f.severidad === 'MEDIA'
-                                  ? 'bg-amber-950/60 text-amber-400 border-amber-800/60 print:bg-amber-50 print:text-amber-900 print:border-amber-400'
-                                  : 'bg-sky-950/60 text-sky-400 border-sky-800/60 print:bg-slate-100 print:text-slate-800 print:border-slate-300'
-                            }`}
+                            className={`inline-block px-2 py-0.5 rounded text-[9.5px] font-bold border ${f.severidad === 'ALTA'
+                              ? 'bg-red-950/60 text-red-400 border-red-800/60 print:bg-red-50 print:text-red-900 print:border-red-400'
+                              : f.severidad === 'MEDIA'
+                                ? 'bg-amber-950/60 text-amber-400 border-amber-800/60 print:bg-amber-50 print:text-amber-900 print:border-amber-400'
+                                : 'bg-sky-950/60 text-sky-400 border-sky-800/60 print:bg-slate-100 print:text-slate-800 print:border-slate-300'
+                              }`}
                           >
                             {f.categoria}
                           </span>
@@ -1865,21 +2000,21 @@ export default function InformeCompiladoView() {
 
             const enrichedElement = isTablero
               ? {
-                  id: item.id,
-                  codigo: item.codigo,
-                  nombre: item.nombre,
-                  ubicacion: item.ubicacion,
-                  alimentadoPor: item.alimentadoPor,
-                  alimentadoPorId: item.alimentadoPorId,
-                  foto: item.foto,
-                  fotoBlob: item.fotoBlob,
-                  observacionesGenerales: item.observacionesGenerales,
-                  ...parseDtSafe(item.datosTecnicos),
-                  circuits: Array.isArray(item.datosTecnicos?.circuits)
-                    ? item.datosTecnicos.circuits
-                    : (Array.isArray(item.circuits) ? item.circuits : []),
-                  nombreEmpresa: company.nombre
-                }
+                id: item.id,
+                codigo: item.codigo,
+                nombre: item.nombre,
+                ubicacion: item.ubicacion,
+                alimentadoPor: item.alimentadoPor,
+                alimentadoPorId: item.alimentadoPorId,
+                foto: item.foto,
+                fotoBlob: item.fotoBlob,
+                observacionesGenerales: item.observacionesGenerales,
+                ...parseDtSafe(item.datosTecnicos),
+                circuits: Array.isArray(item.datosTecnicos?.circuits)
+                  ? item.datosTecnicos.circuits
+                  : (Array.isArray(item.circuits) ? item.circuits : []),
+                nombreEmpresa: company.nombre
+              }
               : item;
 
             return (

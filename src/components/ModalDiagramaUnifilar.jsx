@@ -28,22 +28,13 @@ import SelectorAlimentadorJerarquico from './SelectorAlimentadorJerarquico';
 import useStore, { getElementCode, resolveElementParentDisplay, resolveElementAlimentaADisplay } from '../store/useStore';
 import { useConfirm } from '../context/ConfirmContext';
 
-/**
- * Exporta / Imprime el Diagrama Unifilar en EXACTAMENTE 1 página horizontal (A4 Landscape),
- * leyendo el encuadre personalizado o el bounding box real de los nodos (sin rejilla ni overlays).
- */
-export function printUnifilarA4Landscape({ companyName = 'EMPRESA', projectName = 'PROYECTO' } = {}) {
-  const liveSvg = document.querySelector('svg[data-unifilar-svg="true"]');
-  if (!liveSvg) {
-    window.print();
-    return;
-  }
-
+function prepareVectorSvgForPrint(liveSvg, customViewBox = null) {
   const clonedSvg = liveSvg.cloneNode(true);
   clonedSvg.removeAttribute('width');
   clonedSvg.removeAttribute('height');
   clonedSvg.removeAttribute('style');
   clonedSvg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  clonedSvg.setAttribute('text-rendering', 'geometricPrecision');
 
   // Eliminar rejilla CAD, marco de encuadre y outlines animados de selección
   clonedSvg.querySelectorAll('rect').forEach((r) => {
@@ -52,67 +43,197 @@ export function printUnifilarA4Landscape({ companyName = 'EMPRESA', projectName 
   });
   clonedSvg.querySelectorAll('[data-crop-overlay="true"], .animate-pulse').forEach((el) => el.remove());
 
-  // Obtener viewBox determinista desde data-crop-viewbox o data-content-viewbox
-  const attrVb = liveSvg.getAttribute('data-crop-viewbox') || liveSvg.getAttribute('data-content-viewbox');
-  let minX = 0;
-  let minY = 0;
-  let bboxW = 1200;
-  let bboxH = 800;
-
-  const parsedAttr = String(attrVb || '').trim().split(/\s+/).map(Number);
-  if (parsedAttr.length === 4 && parsedAttr.every(Number.isFinite) && parsedAttr[2] > 10 && parsedAttr[3] > 10) {
-    [minX, minY, bboxW, bboxH] = parsedAttr;
+  if (customViewBox) {
+    clonedSvg.setAttribute('viewBox', customViewBox);
   } else {
-    // Fallback midiendo únicamente nodos reales [data-nodeid], jamás cad-grid
-    let rawMinX = Infinity;
-    let rawMinY = Infinity;
-    let rawMaxX = -Infinity;
-    let rawMaxY = -Infinity;
-    liveSvg.querySelectorAll('[data-nodeid]').forEach((nodeEl) => {
-      const tr = String(nodeEl.getAttribute('transform') || '');
-      const m = tr.match(/translate\(\s*([-0-9.]+)\s*,\s*([-0-9.]+)\s*\)/);
-      if (m) {
-        const nx = parseFloat(m[1]);
-        const ny = parseFloat(m[2]);
-        rawMinX = Math.min(rawMinX, nx - 110);
-        rawMaxX = Math.max(rawMaxX, nx + 110);
-        rawMinY = Math.min(rawMinY, ny - 60);
-        rawMaxY = Math.max(rawMaxY, ny + 75);
-      }
-    });
-    if (Number.isFinite(rawMinX) && Number.isFinite(rawMaxX)) {
-      minX = Math.floor(rawMinX - 50);
-      minY = Math.floor(rawMinY - 40);
-      bboxW = Math.ceil(rawMaxX - rawMinX + 100);
-      bboxH = Math.ceil(rawMaxY - rawMinY + 80);
-    }
-  }
-  clonedSvg.setAttribute('viewBox', `${minX} ${minY} ${bboxW} ${bboxH}`);
+    const attrVb = liveSvg.getAttribute('data-crop-viewbox') || liveSvg.getAttribute('data-content-viewbox');
+    let minX = 0;
+    let minY = 0;
+    let bboxW = 1200;
+    let bboxH = 800;
 
-  // Alto contraste técnico sobre blanco puro
+    const parsedAttr = String(attrVb || '').trim().split(/\s+/).map(Number);
+    if (parsedAttr.length === 4 && parsedAttr.every(Number.isFinite) && parsedAttr[2] > 10 && parsedAttr[3] > 10) {
+      [minX, minY, bboxW, bboxH] = parsedAttr;
+    } else {
+      let rawMinX = Infinity;
+      let rawMinY = Infinity;
+      let rawMaxX = -Infinity;
+      let rawMaxY = -Infinity;
+      liveSvg.querySelectorAll('[data-nodeid]').forEach((nodeEl) => {
+        const tr = String(nodeEl.getAttribute('transform') || '');
+        const m = tr.match(/translate\(\s*([-0-9.]+)\s*,\s*([-0-9.]+)\s*\)/);
+        if (m) {
+          const nx = parseFloat(m[1]);
+          const ny = parseFloat(m[2]);
+          rawMinX = Math.min(rawMinX, nx - 110);
+          rawMaxX = Math.max(rawMaxX, nx + 175);
+          rawMinY = Math.min(rawMinY, ny - 60);
+          rawMaxY = Math.max(rawMaxY, ny + 85);
+        }
+      });
+      if (Number.isFinite(rawMinX) && Number.isFinite(rawMaxX)) {
+        minX = Math.floor(rawMinX - 50);
+        minY = Math.floor(rawMinY - 40);
+        bboxW = Math.ceil(rawMaxX - rawMinX + 100);
+        bboxH = Math.ceil(rawMaxY - rawMinY + 80);
+      }
+    }
+    clonedSvg.setAttribute('viewBox', `${minX} ${minY} ${bboxW} ${bboxH}`);
+  }
+
+  // Calcular boost tipográfico adaptativo según el tamaño del viewBox
+  const vbParts = String(clonedSvg.getAttribute('viewBox') || '0 0 1200 800').split(/\s+/).map(Number);
+  const vbMax = Math.max(vbParts[2] || 1200, vbParts[3] || 800);
+  const scaleBoost = Math.max(1.1, Math.min(1.9, vbMax / 1450));
+
+  // Alto contraste técnico sobre blanco puro + fuentes vectoriales nítidas
   clonedSvg.querySelectorAll('text').forEach((t) => {
     const curFill = String(t.getAttribute('fill') || '').toLowerCase();
-    if (!curFill || curFill === '#cbd5e1' || curFill === '#e2e8f0' || curFill === '#f8fafc' || curFill === '#64748b' || curFill === '#94a3b8' || curFill === 'white' || curFill === '#ffffff') {
+    if (!curFill || curFill === '#cbd5e1' || curFill === '#e2e8f0' || curFill === '#f8fafc' || curFill === '#64748b' || curFill === '#94a3b8' || curFill === 'white' || curFill === '#ffffff' || curFill === '#38bdf8') {
       t.setAttribute('fill', '#0f172a');
     }
+    const isMono = String(t.getAttribute('class') || '').includes('font-mono');
+    t.setAttribute('font-family', isMono ? 'Consolas, "Courier New", monospace' : 'Arial, Helvetica, sans-serif');
+    const fs = parseFloat(t.getAttribute('font-size') || '0');
+    if (fs > 0 && fs < 10) {
+      t.setAttribute('font-size', String(Math.round(fs * scaleBoost * 10) / 10));
+    }
   });
+
   clonedSvg.querySelectorAll('path, line, polyline, polygon, rect, circle').forEach((el) => {
     const stroke = String(el.getAttribute('stroke') || '').toLowerCase();
     const fill = String(el.getAttribute('fill') || '').toLowerCase();
     if (stroke === '#cbd5e1' || stroke === '#94a3b8' || stroke === '#64748b' || stroke === '#334155' || stroke === '#475569') {
       el.setAttribute('stroke', '#0f172a');
     }
-    if (fill === '#0f172a' || fill === '#020617' || fill === '#1e293b' || fill === '#082f49' || fill === '#1e1b4b' || fill === '#022c22' || fill === '#311042' || fill === '#083344') {
+    if (fill === '#020617' || fill === '#0f172a' || fill === '#1e293b' || fill === '#082f49' || fill === '#1e1b4b' || fill === '#022c22' || fill === '#311042' || fill === '#083344' || fill === '#0b1526') {
       el.setAttribute('fill', '#ffffff');
     }
   });
 
   const serializer = new XMLSerializer();
-  const svgMarkup = serializer.serializeToString(clonedSvg);
+  return serializer.serializeToString(clonedSvg);
+}
+
+/**
+ * Exporta / Imprime el Diagrama Unifilar en orientación horizontal real (Carta 11×8.5" o Tabloide 17×11"),
+ * 100% vectorial, sin recortes y con hojas adicionales por rama cuando hay múltiples ramas.
+ */
+export function printUnifilarA4Landscape({
+  companyName = 'EMPRESA',
+  projectName = 'PROYECTO',
+  paperSize = null,
+  includeBranchZoom = true
+} = {}) {
+  const liveSvg = document.querySelector('svg[data-unifilar-svg="true"]');
+  if (!liveSvg) {
+    window.print();
+    return;
+  }
+
+  const nodeCount = liveSvg.querySelectorAll('[data-nodeid]').length;
+  const resolvedPaper = paperSize || (nodeCount > 14 ? 'TABLOID_LANDSCAPE' : 'LETTER_LANDSCAPE');
+  const isTabloid = resolvedPaper === 'TABLOID_LANDSCAPE';
+  const pageRule = isTabloid ? '17in 11in' : '11in 8.5in';
+  const pageMargin = isTabloid ? '10mm' : '8mm';
+
+  let branchesMeta = [];
+  try {
+    const rawMeta = liveSvg.getAttribute('data-branches-meta');
+    if (rawMeta) branchesMeta = JSON.parse(rawMeta);
+  } catch {
+    branchesMeta = [];
+  }
+
+  const pages = [
+    {
+      code: 'IE-01',
+      title: 'DIAGRAMA UNIFILAR GENERAL',
+      svgMarkup: prepareVectorSvgForPrint(liveSvg, null)
+    }
+  ];
+
+  if (includeBranchZoom && Array.isArray(branchesMeta) && branchesMeta.length >= 2) {
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    branchesMeta.forEach((b, idx) => {
+      if (!b?.viewBox) return;
+      const suffix = letters[idx] || String(idx + 1);
+      pages.push({
+        code: `IE-01${suffix}`,
+        title: `DETALLE RAMA: ${String(b.rootName || b.rootCode || `Rama ${idx + 1}`).toUpperCase()}`,
+        svgMarkup: prepareVectorSvgForPrint(liveSvg, b.viewBox)
+      });
+    });
+  }
+
   const fechaStr = new Date().toLocaleDateString('es-ES');
   const safeCompany = String(companyName || 'EMPRESA').replace(/</g, '&lt;');
   const safeProject = String(projectName || 'PROYECTO').replace(/</g, '&lt;');
   const encuadreLabel = liveSvg.getAttribute('data-crop-viewbox') ? 'Encuadre Personalizado' : 'Ajuste Automático';
+  const formatLabel = isTabloid ? 'Tabloide 17×11"' : 'Carta 11×8.5"';
+
+  const legendMarkup = `
+        <div class="legend">
+          <strong>Leyenda:</strong>
+          <span class="leg-item">
+            <svg width="14" height="14" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" fill="none" stroke="#0f172a" stroke-width="1.8"/><line x1="5" y1="8" x2="19" y2="8" stroke="#0f172a" stroke-width="1.5"/><text x="12" y="17" text-anchor="middle" font-size="6" font-weight="bold" fill="#0f172a">kWh</text></svg>
+            Medidor
+          </span>
+          <span class="leg-item">
+            <svg width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5.5" fill="none" stroke="#0f172a" stroke-width="1.8"/><circle cx="12" cy="16" r="5.5" fill="none" stroke="#0f172a" stroke-width="1.8"/></svg>
+            Trafo
+          </span>
+          <span class="leg-item">
+            <svg width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#0f172a" stroke-width="1.8"/><text x="12" y="15.5" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">G</text></svg>
+            Gen.
+          </span>
+          <span class="leg-item">
+            <svg width="14" height="14" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" fill="none" stroke="#0f172a" stroke-width="1.8"/><text x="12" y="14.5" text-anchor="middle" font-size="6.5" font-weight="bold" fill="#0f172a">ATS</text></svg>
+            ATS
+          </span>
+          <span class="leg-item">
+            <svg width="14" height="14" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" fill="none" stroke="#0f172a" stroke-width="1.8"/><polygon points="3,20 21,20 21,4" fill="#0f172a"/></svg>
+            Tablero
+          </span>
+          <span class="leg-item">
+            <svg width="14" height="14" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" fill="none" stroke="#0f172a" stroke-width="1.8"/><line x1="7" y1="10" x2="17" y2="10" stroke="#0f172a" stroke-width="2"/><line x1="7" y1="14" x2="17" y2="14" stroke="#0f172a" stroke-width="2"/></svg>
+            Condens.
+          </span>
+          <span class="leg-item">
+            <svg width="14" height="14" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" fill="none" stroke="#0f172a" stroke-width="1.8"/><line x1="4" y1="6" x2="20" y2="6" stroke="#0f172a" stroke-width="1.4"/><line x1="4" y1="18" x2="20" y2="18" stroke="#0f172a" stroke-width="1.4"/><text x="12" y="14" text-anchor="middle" font-size="5.5" font-weight="bold" fill="#0f172a">MCC</text></svg>
+            CCM
+          </span>
+          <span class="leg-item">
+            <svg width="14" height="14" viewBox="0 0 24 24"><line x1="12" y1="2" x2="12" y2="22" stroke="#0f172a" stroke-width="1.8"/><path d="M 12 7 A 5 5 0 0 1 12 17" fill="none" stroke="#0f172a" stroke-width="1.8"/></svg>
+            Breaker
+          </span>
+          <span class="leg-item">
+            <svg width="14" height="14" viewBox="0 0 24 24"><line x1="12" y1="3" x2="12" y2="13" stroke="#0f172a" stroke-width="1.8"/><line x1="5" y1="13" x2="19" y2="13" stroke="#0f172a" stroke-width="1.8"/><line x1="8" y1="17" x2="16" y2="17" stroke="#0f172a" stroke-width="1.8"/></svg>
+            SPAT
+          </span>
+        </div>`;
+
+  const sheetsHtml = pages.map((p, idx) => `
+  <div class="sheet${idx < pages.length - 1 ? ' page-break' : ''}">
+    <div class="frame">
+      <div class="header">
+        <div>
+          <div class="header-title">${p.title}</div>
+          <div style="font-size: 9pt; font-weight: 700; color: #1e293b;">${safeCompany} — ${safeProject}</div>
+        </div>
+        <div class="header-meta">
+          <div><strong>Fecha:</strong> ${fechaStr}</div>
+          <div><strong>Plano:</strong> ${p.code} • ${formatLabel} • ${encuadreLabel}</div>
+        </div>
+      </div>
+      <div class="canvas-wrap">${p.svgMarkup}</div>
+      <div class="footer">
+        ${legendMarkup}
+        <span>Selectric CAD • ${p.code}</span>
+      </div>
+    </div>
+  </div>`).join('\n');
 
   const htmlDoc = `<!DOCTYPE html>
 <html lang="es">
@@ -120,28 +241,29 @@ export function printUnifilarA4Landscape({ companyName = 'EMPRESA', projectName 
   <meta charset="utf-8" />
   <title>Diagrama Unifilar - ${safeProject}</title>
   <style>
-    @page { size: A4 landscape; margin: 0; }
+    @page { size: ${pageRule}; margin: ${pageMargin}; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
-      width: 297mm;
-      height: 210mm;
+      width: 100%;
+      height: 100%;
       background: #ffffff;
       color: #0f172a;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      overflow: hidden;
+      font-family: Arial, Helvetica, sans-serif;
     }
     .sheet {
-      width: 297mm;
-      height: 210mm;
+      width: 100%;
+      height: 100vh;
       max-height: 100vh;
-      padding: 7mm;
+      padding: 2mm;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       background: #ffffff;
       overflow: hidden;
-      page-break-after: avoid;
       page-break-inside: avoid;
+    }
+    .sheet.page-break {
+      page-break-after: always;
     }
     .frame {
       width: 100%;
@@ -151,6 +273,7 @@ export function printUnifilarA4Landscape({ companyName = 'EMPRESA', projectName 
       display: flex;
       flex-direction: column;
       justify-content: space-between;
+      overflow: hidden;
     }
     .header {
       display: flex;
@@ -161,7 +284,7 @@ export function printUnifilarA4Landscape({ companyName = 'EMPRESA', projectName 
       margin-bottom: 2mm;
       flex-shrink: 0;
     }
-    .header-title { font-size: 13pt; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; }
+    .header-title { font-size: 12pt; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; }
     .header-meta { font-size: 8.5pt; color: #334155; text-align: right; line-height: 1.35; }
     .canvas-wrap {
       flex: 1;
@@ -207,55 +330,7 @@ export function printUnifilarA4Landscape({ companyName = 'EMPRESA', projectName 
   </style>
 </head>
 <body>
-  <div class="sheet">
-    <div class="frame">
-      <div class="header">
-        <div>
-          <div class="header-title">DIAGRAMA UNIFILAR</div>
-          <div style="font-size: 9pt; font-weight: 700; color: #1e293b;">${safeCompany} — ${safeProject}</div>
-        </div>
-        <div class="header-meta">
-          <div><strong>Fecha:</strong> ${fechaStr}</div>
-          <div><strong>Plano:</strong> IE-01 • ${encuadreLabel}</div>
-        </div>
-      </div>
-      <div class="canvas-wrap">${svgMarkup}</div>
-      <div class="footer">
-        <div class="legend">
-          <strong>Leyenda:</strong>
-          <span class="leg-item">
-            <svg width="14" height="14" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" fill="none" stroke="#0f172a" stroke-width="2"/><line x1="12" y1="3" x2="12" y2="21" stroke="#0f172a" stroke-width="1.5" stroke-dasharray="2,2"/></svg>
-            Tablero
-          </span>
-          <span class="leg-item">
-            <svg width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="8" r="6" fill="none" stroke="#0f172a" stroke-width="2"/><circle cx="12" cy="16" r="6" fill="none" stroke="#0f172a" stroke-width="2"/></svg>
-            Transformador
-          </span>
-          <span class="leg-item">
-            <svg width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#0f172a" stroke-width="2"/><text x="12" y="15.5" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">G</text></svg>
-            Generador
-          </span>
-          <span class="leg-item">
-            <svg width="14" height="14" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2" fill="none" stroke="#0f172a" stroke-width="2"/><text x="12" y="14.5" text-anchor="middle" font-size="6.5" font-weight="bold" fill="#0f172a">ATS</text></svg>
-            Transferencia
-          </span>
-          <span class="leg-item">
-            <svg width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#0f172a" stroke-width="2"/><line x1="9" y1="8" x2="9" y2="16" stroke="#0f172a" stroke-width="2"/><line x1="15" y1="8" x2="15" y2="16" stroke="#0f172a" stroke-width="2"/></svg>
-            Banco Cond.
-          </span>
-          <span class="leg-item">
-            <svg width="14" height="14" viewBox="0 0 24 24"><polygon points="12,3 21,9 18,20 6,20 3,9" fill="none" stroke="#0f172a" stroke-width="2"/></svg>
-            Subestación
-          </span>
-          <span class="leg-item">
-            <svg width="14" height="14" viewBox="0 0 24 24"><line x1="12" y1="3" x2="12" y2="13" stroke="#0f172a" stroke-width="2"/><line x1="5" y1="13" x2="19" y2="13" stroke="#0f172a" stroke-width="2"/><line x1="8" y1="17" x2="16" y2="17" stroke="#0f172a" stroke-width="2"/></svg>
-            SPAT
-          </span>
-        </div>
-        <span>Selectric CAD • IE-01</span>
-      </div>
-    </div>
-  </div>
+${sheetsHtml}
   <script>
     window.onload = function () {
       setTimeout(function () {
@@ -308,6 +383,9 @@ export default function ModalDiagramaUnifilar({
   const navigate = useNavigate();
   const { user, addElementoUnifilar, updateElementoUnifilar, deleteElementoUnifilar, showToast } = useStore();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [expandedNodeIds, setExpandedNodeIds] = useState([]);
+  const [paperSize, setPaperSize] = useState(() => (elementos?.length > 14 ? 'TABLOID_LANDSCAPE' : 'LETTER_LANDSCAPE'));
+  const [includeBranchZoom, setIncludeBranchZoom] = useState(true);
   const [deletePassword, setDeletePassword] = useState('');
   const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [deleteError, setDeleteError] = useState('');
@@ -433,11 +511,28 @@ export default function ModalDiagramaUnifilar({
   // Catálogo de símbolos eléctricos para el panel izquierdo
 
   const catalogOfSymbols = [
+    {
+      type: 'PUNTO_SUMINISTRO',
+      label: 'Medidor (kWh)',
+      desc: 'Punto de suministro',
+      icon: (
+        <svg width="20" height="22" viewBox="0 0 24 24" className="overflow-visible fill-none stroke-current text-sky-400">
+          <rect x="5" y="2" width="14" height="20" rx="1" strokeWidth="1.8" />
+          <line x1="5" y1="8" x2="19" y2="8" strokeWidth="1.4" />
+          <text x="12" y="17" textAnchor="middle" fontSize="6" fontWeight="bold" fill="currentColor" stroke="none">kWh</text>
+        </svg>
+      )
+    },
     { 
       type: 'TABLERO', 
       label: 'Tablero Eléctrico', 
       desc: 'Panel de distribución', 
-      icon: <div className="w-5 h-4 border border-slate-400 bg-slate-950 flex items-center justify-center text-[7px]">⚡</div> 
+      icon: (
+        <svg width="22" height="18" viewBox="0 0 24 20" className="overflow-visible stroke-current text-sky-400">
+          <rect x="2" y="2" width="20" height="16" fill="none" strokeWidth="1.8" />
+          <polygon points="2,18 22,18 22,2" fill="currentColor" />
+        </svg>
+      )
     },
     { 
       type: 'TRANSFORMADOR', 
@@ -445,8 +540,8 @@ export default function ModalDiagramaUnifilar({
       desc: 'Reductor/Elevador', 
       icon: (
         <svg width="20" height="20" viewBox="0 0 20 20" className="overflow-visible fill-none stroke-current text-violet-400">
-          <circle cx="10" cy="7" r="5" strokeWidth="1.5" />
-          <circle cx="10" cy="13" r="5" strokeWidth="1.5" />
+          <circle cx="10" cy="7" r="5" strokeWidth="1.6" />
+          <circle cx="10" cy="13" r="5" strokeWidth="1.6" />
         </svg>
       ) 
     },
@@ -458,9 +553,34 @@ export default function ModalDiagramaUnifilar({
     },
     { 
       type: 'TRANSFER', 
-      label: 'TRANSFERENCIA (ATS/MTS)', 
+      label: 'Transferencia (ATS)', 
       desc: 'Conmutador ATS / MTS', 
       icon: <div className="w-7 h-4 border border-emerald-500 rounded text-[7px] font-black text-center text-emerald-400 bg-emerald-950/20 leading-tight">ATS</div> 
+    },
+    {
+      type: 'BANCO_CONDENSADOR',
+      label: 'Banco Condensadores',
+      desc: 'Compensación kVAR',
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" className="overflow-visible fill-none stroke-current text-cyan-400">
+          <rect x="4" y="3" width="16" height="18" rx="2" strokeWidth="1.6" />
+          <line x1="7" y1="10" x2="17" y2="10" strokeWidth="2.2" />
+          <line x1="7" y1="14" x2="17" y2="14" strokeWidth="2.2" />
+        </svg>
+      )
+    },
+    {
+      type: 'CCM',
+      label: 'CCM (MCC)',
+      desc: 'Centro Control Motores',
+      icon: (
+        <svg width="20" height="22" viewBox="0 0 24 24" className="overflow-visible fill-none stroke-current text-slate-200">
+          <rect x="4" y="2" width="16" height="20" strokeWidth="1.6" />
+          <line x1="4" y1="6" x2="20" y2="6" strokeWidth="1.4" />
+          <line x1="4" y1="18" x2="20" y2="18" strokeWidth="1.4" />
+          <text x="12" y="14" textAnchor="middle" fontSize="5.5" fontWeight="bold" fill="currentColor" stroke="none">MCC</text>
+        </svg>
+      )
     },
     { 
       type: 'SUBESTACION', 
@@ -470,7 +590,7 @@ export default function ModalDiagramaUnifilar({
     },
     { 
       type: 'OTRO', 
-      label: 'Carga / Banco Cond.', 
+      label: 'UPS / Equipo Especial', 
       desc: 'Otros componentes', 
       icon: <Info className="w-4 h-4 text-sky-400" /> 
     }
@@ -700,9 +820,9 @@ export default function ModalDiagramaUnifilar({
   // Lista de posibles alimentadores (excluye al nodo mismo para evitar bucles)
   const potentialFeeders = elementos.filter(el => selectedNode && el.id !== selectedNode.id);
 
-  // Imprimir / Exportar Diagrama Unifilar en EXACTAMENTE 1 página horizontal (A4 Landscape)
+  // Imprimir / Exportar Diagrama Unifilar vectorial horizontal
   const handlePrintDiagrama = () => {
-    printUnifilarA4Landscape({ companyName, projectName });
+    printUnifilarA4Landscape({ companyName, projectName, paperSize, includeBranchZoom });
   };
 
   if (!isOpen) return null;
@@ -794,6 +914,39 @@ export default function ModalDiagramaUnifilar({
                 <Link2 className="w-4 h-4" /> 
                 <span className="hidden sm:inline">{isConnectionMode ? 'Conectando...' : 'Trazar Conexión'}</span>
               </button>
+
+              <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-xl p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setPaperSize('LETTER_LANDSCAPE')}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                    paperSize === 'LETTER_LANDSCAPE' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                  }`}
+                  title="Carta Horizontal (11×8.5 in)"
+                >
+                  Carta 11×8.5&quot;
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaperSize('TABLOID_LANDSCAPE')}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                    paperSize === 'TABLOID_LANDSCAPE' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                  }`}
+                  title="Plano Grande Tabloide (17×11 in / A3)"
+                >
+                  Tabloide 17×11&quot;
+                </button>
+              </div>
+
+              <label className="hidden xl:flex items-center gap-1.5 text-[10px] font-bold text-slate-300 bg-slate-950 border border-slate-800 px-2.5 py-1.5 rounded-xl cursor-pointer select-none min-h-[34px]" title="Genera hojas adicionales con zoom máximo para cada rama independiente">
+                <input
+                  type="checkbox"
+                  checked={includeBranchZoom}
+                  onChange={(e) => setIncludeBranchZoom(e.target.checked)}
+                  className="accent-amber-500 cursor-pointer"
+                />
+                <span>Hojas por rama</span>
+              </label>
 
               <button
                 type="button"
@@ -934,6 +1087,7 @@ export default function ModalDiagramaUnifilar({
                   interactive={true}
                   selectedNodeId={selectedNode?.id}
                   onNodeSelect={handleNodeClick}
+                  expandedNodeIds={expandedNodeIds}
                 />
               </div>
             </div>
@@ -1097,15 +1251,34 @@ export default function ModalDiagramaUnifilar({
                   {/* Acciones Rápidas del Nodo (Navegar y Eliminar) */}
                   <div className="space-y-2.5 pt-4 border-t border-slate-855 mt-6 shrink-0">
                     {selectedNode.tipoElemento === 'TABLERO' && (
-                      <button
-                        onClick={() => {
-                          onClose();
-                          navigate(`/empresa/${selectedNode.empresaId || companyId}/tablero/${selectedNode.id}`);
-                        }}
-                        className="w-full bg-slate-100 text-slate-950 font-black hover:bg-white active:scale-98 transition-all px-4 py-2.5 rounded-xl flex items-center justify-center gap-2 text-xs cursor-pointer shadow-md"
-                      >
-                        Abrir Ficha de Polos <ExternalLink className="w-3.5 h-3.5" />
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedNodeIds((prev) =>
+                              prev.includes(selectedNode.id)
+                                ? prev.filter((id) => id !== selectedNode.id)
+                                : [...prev, selectedNode.id]
+                            )
+                          }
+                          className={`w-full px-4 py-2 rounded-xl flex items-center justify-center gap-2 text-xs font-bold transition-all cursor-pointer border ${
+                            expandedNodeIds.includes(selectedNode.id)
+                              ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                              : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                          }`}
+                        >
+                          {expandedNodeIds.includes(selectedNode.id) ? 'Contraer circuitos en plano' : 'Expandir circuitos en plano'}
+                        </button>
+                        <button
+                          onClick={() => {
+                            onClose();
+                            navigate(`/empresa/${selectedNode.empresaId || companyId}/tablero/${selectedNode.id}`);
+                          }}
+                          className="w-full bg-slate-100 text-slate-950 font-black hover:bg-white active:scale-98 transition-all px-4 py-2.5 rounded-xl flex items-center justify-center gap-2 text-xs cursor-pointer shadow-md"
+                        >
+                          Abrir Ficha de Polos <ExternalLink className="w-3.5 h-3.5" />
+                        </button>
+                      </>
                     )}
                     
                     {user?.role === 'ADMIN' && (

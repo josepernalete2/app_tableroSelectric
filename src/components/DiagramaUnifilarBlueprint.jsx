@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import { ZoomIn, ZoomOut, RotateCcw, Maximize, Sparkles, Crop, Check, X } from 'lucide-react';
+import { ZoomIn, ZoomOut, RotateCcw, Maximize, Sparkles, Crop, Check, X, Tag, Layers, Minimize2 } from 'lucide-react';
 import useStore, { getElementCode } from '../store/useStore';
 
 const CROP_STORAGE_PREFIX = 'selectric_unifilar_crop_';
@@ -57,13 +57,34 @@ export function clearDiagramCrop(proyectoId) {
 }
 
 /**
- * Calcula el Bounding Box exacto de los nodos reales y badges de emergencia,
+ * Calcula las dimensiones de gabinete expandido para un tablero con circuitos activos.
+ */
+export function getExpandedCabinetMetrics(node) {
+  const dt = typeof node?.datosTecnicos === 'string'
+    ? (() => { try { return JSON.parse(node.datosTecnicos); } catch { return {}; } })()
+    : (node?.datosTecnicos || {});
+  const rawCircuits = Array.isArray(node?.circuits) ? node.circuits : (Array.isArray(dt?.circuits) ? dt.circuits : []);
+  const activeCircuits = rawCircuits
+    .filter((c) => c && ((c.equipo && c.equipo !== 'RESERVA' && c.equipo !== 'DISPONIBLE') || c.breaker?.amp || c.descripcion))
+    .slice(0, 14);
+  if (activeCircuits.length === 0) return null;
+  const rowH = 14;
+  const boxW = 216;
+  const boxH = Math.max(70, 38 + activeCircuits.length * rowH + 10);
+  return { boxW, boxH, activeCircuits, dt };
+}
+
+/**
+ * Calcula el Bounding Box exacto de los nodos reales, etiquetas técnicas, gabinetes y badges de emergencia,
  * excluyendo la rejilla de fondo (cad-grid) y el lienzo vacío.
  */
-export function computeDiagramBounds(nodes = [], getNodeCoords, emergencyLinks = []) {
+export function computeDiagramBounds(nodes = [], getNodeCoords, emergencyLinks = [], opts = {}) {
   if (!Array.isArray(nodes) || nodes.length === 0 || typeof getNodeCoords !== 'function') {
     return { minX: 0, minY: 0, maxX: 800, maxY: 500, width: 800, height: 500, cx: 400, cy: 250 };
   }
+
+  const { viewMode = 'schematic', expandedNodeIds = [] } = opts || {};
+  const expandedSet = new Set(expandedNodeIds || []);
 
   let rawMinX = Infinity;
   let rawMaxX = -Infinity;
@@ -73,10 +94,27 @@ export function computeDiagramBounds(nodes = [], getNodeCoords, emergencyLinks =
   nodes.forEach((n) => {
     const pos = getNodeCoords(n.id);
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return;
-    rawMinX = Math.min(rawMinX, pos.x - 95);
-    rawMaxX = Math.max(rawMaxX, pos.x + 95);
-    rawMinY = Math.min(rawMinY, pos.y - 45);
-    rawMaxY = Math.max(rawMaxY, pos.y + 58);
+    const isTab = (n.tipoElemento || 'TABLERO').toUpperCase() === 'TABLERO';
+    const isExp = isTab && (viewMode === 'circuits' || expandedSet.has(n.id));
+    const cab = isExp ? getExpandedCabinetMetrics(n) : null;
+    const hasKids = Array.isArray(n.children) && n.children.length > 0;
+
+    if (cab) {
+      rawMinX = Math.min(rawMinX, pos.x - cab.boxW / 2 - 20);
+      rawMaxX = Math.max(rawMaxX, pos.x + cab.boxW / 2 + 25);
+      rawMinY = Math.min(rawMinY, pos.y - 52);
+      rawMaxY = Math.max(rawMaxY, pos.y + cab.boxH + 40);
+    } else if (hasKids) {
+      rawMinX = Math.min(rawMinX, pos.x - 85);
+      rawMaxX = Math.max(rawMaxX, pos.x + 175);
+      rawMinY = Math.min(rawMinY, pos.y - 58);
+      rawMaxY = Math.max(rawMaxY, pos.y + 42);
+    } else {
+      rawMinX = Math.min(rawMinX, pos.x - 115);
+      rawMaxX = Math.max(rawMaxX, pos.x + 115);
+      rawMinY = Math.min(rawMinY, pos.y - 56);
+      rawMaxY = Math.max(rawMaxY, pos.y + 88);
+    }
   });
 
   (emergencyLinks || []).forEach((link) => {
@@ -86,10 +124,10 @@ export function computeDiagramBounds(nodes = [], getNodeCoords, emergencyLinks =
     const midX = (gen.x + ats.x) / 2;
     const midY = (gen.y + ats.y) / 2;
     if (Number.isFinite(midX) && Number.isFinite(midY)) {
-      rawMinX = Math.min(rawMinX, midX - 45);
-      rawMaxX = Math.max(rawMaxX, midX + 45);
-      rawMinY = Math.min(rawMinY, midY - 16);
-      rawMaxY = Math.max(rawMaxY, midY + 16);
+      rawMinX = Math.min(rawMinX, midX - 55);
+      rawMaxX = Math.max(rawMaxX, midX + 55);
+      rawMinY = Math.min(rawMinY, midY - 20);
+      rawMaxY = Math.max(rawMaxY, midY + 20);
     }
   });
 
@@ -97,8 +135,8 @@ export function computeDiagramBounds(nodes = [], getNodeCoords, emergencyLinks =
     return { minX: 0, minY: 0, maxX: 800, maxY: 500, width: 800, height: 500, cx: 400, cy: 250 };
   }
 
-  const padX = 65;
-  const padY = 55;
+  const padX = 70;
+  const padY = 58;
   const minX = Math.floor(rawMinX - padX);
   const minY = Math.floor(rawMinY - padY);
   const maxX = Math.ceil(rawMaxX + padX);
@@ -118,6 +156,314 @@ export function computeDiagramBounds(nodes = [], getNodeCoords, emergencyLinks =
   };
 }
 
+/**
+ * Resuelve metadatos eléctricos del tramo Padre -> Hijo (polos, breaker, calibre y fases).
+ */
+export function resolveLinkMetadata(parentNode, childNode) {
+  if (!parentNode || !childNode) return null;
+  const pDt = typeof parentNode.datosTecnicos === 'string'
+    ? (() => { try { return JSON.parse(parentNode.datosTecnicos); } catch { return {}; } })()
+    : (parentNode.datosTecnicos || {});
+  const cDt = typeof childNode.datosTecnicos === 'string'
+    ? (() => { try { return JSON.parse(childNode.datosTecnicos); } catch { return {}; } })()
+    : (childNode.datosTecnicos || {});
+
+  const circuits = Array.isArray(parentNode.circuits) ? parentNode.circuits : (Array.isArray(pDt.circuits) ? pDt.circuits : []);
+  const childIdLow = String(childNode.id || '').toLowerCase();
+  const childNameLow = String(childNode.nombre || '').toLowerCase().trim();
+  const childCodeLow = String(childNode.codigo || '').toLowerCase().trim();
+
+  const matchedCircuit = circuits.find((c) => {
+    if (!c) return false;
+    if (String(c.elementoDestinoId || '').toLowerCase() === childIdLow) return true;
+    if (String(c.vinculadoId || '').toLowerCase() === childIdLow) return true;
+    if (Array.isArray(c.elementosConectados) && c.elementosConectados.some((d) => String(d?.id || '').toLowerCase() === childIdLow)) return true;
+    if (Array.isArray(c.destinos) && c.destinos.some((d) => String(d?.id || '').toLowerCase() === childIdLow)) return true;
+    const eqLow = String(c.equipo || '').toLowerCase().trim();
+    return Boolean(eqLow && (eqLow === childNameLow || (childCodeLow && eqLow === childCodeLow)));
+  });
+
+  const polosArr = Array.isArray(matchedCircuit?.poles) && matchedCircuit.poles.length > 0
+    ? matchedCircuit.poles
+    : (Array.isArray(childNode.origenPolos) ? childNode.origenPolos : (Array.isArray(cDt.origenPolos) ? cDt.origenPolos : []));
+  const polosTxt = polosArr.length > 0
+    ? polosArr.join('-')
+    : (matchedCircuit?.posicionPolo || childNode.alimentadoPorDetalle || '');
+
+  const bp = childNode.breakerPrincipal || cDt.breakerPrincipal || {};
+  const brkAmp = matchedCircuit?.breaker?.amp || bp.amp || cDt.amperajePrincipal || cDt.capacidadAmperios || '';
+  const brkPoles = (Array.isArray(matchedCircuit?.poles) && matchedCircuit.poles.length > 1)
+    ? matchedCircuit.poles.length
+    : (bp.polos || '');
+  const breakerTxt = brkAmp
+    ? `${brkPoles ? `${brkPoles}×` : ''}${String(brkAmp).replace(/A$/i, '')}A`
+    : '';
+
+  const calibre = matchedCircuit?.conductor || matchedCircuit?.calibre || cDt.calibreAcometida || cDt.conductorAcometida || cDt.acometidaCalibre || '';
+
+  const fasesRaw = String(cDt.fases || cDt.sistemaFases || brkPoles || '').toUpperCase();
+  let fasesCount = 0;
+  if (fasesRaw.includes('3') || fasesRaw.includes('TRI')) fasesCount = 3;
+  else if (fasesRaw.includes('2') || fasesRaw.includes('BI')) fasesCount = 2;
+
+  const parts = [
+    polosTxt ? `P: ${polosTxt}` : '',
+    breakerTxt,
+    calibre ? String(calibre).trim() : ''
+  ].filter(Boolean);
+
+  if (parts.length === 0 && !breakerTxt) return null;
+  return {
+    polosTxt,
+    breakerTxt,
+    calibre,
+    fasesCount,
+    label: parts.join(' | ')
+  };
+}
+
+function getNodeTechSubtitle(node) {
+  const tipo = String(node?.tipoElemento || 'TABLERO').toUpperCase();
+  const dt = typeof node?.datosTecnicos === 'string'
+    ? (() => { try { return JSON.parse(node.datosTecnicos); } catch { return {}; } })()
+    : (node?.datosTecnicos || {});
+
+  if (tipo === 'TRANSFORMADOR') {
+    const pot = dt.kva || dt.capacidadKva || dt.potenciaKva || dt.potencia || '';
+    const vp = dt.voltajePrimario || dt.tensionPrimaria || '';
+    const vs = dt.voltajeSecundario || dt.tensionSecundaria || '';
+    const vStr = [vp, vs].filter(Boolean).join('/');
+    return [pot ? `${pot}${/kva/i.test(String(pot)) ? '' : ' kVA'}` : '', vStr].filter(Boolean).join(' • ');
+  }
+  if (tipo === 'GENERADOR') {
+    const pot = dt.kva || dt.potenciaKva || '';
+    const v = dt.voltajeGeneracion || dt.voltaje || '';
+    return [pot ? `${pot}${/kva/i.test(String(pot)) ? '' : ' kVA'}` : '', v].filter(Boolean).join(' • ');
+  }
+  if (tipo === 'TABLERO') {
+    const poles = dt.maxPoles || node?.maxPoles || '';
+    const v = dt.voltajeAcometida || dt.tensionNominal || node?.tensionNominal || '';
+    const bp = node?.breakerPrincipal || dt.breakerPrincipal || {};
+    const bpStr = bp.amp ? `BP: ${bp.polos ? `${bp.polos}×` : ''}${bp.amp}` : '';
+    return [poles ? `${poles}P` : '', v, bpStr].filter(Boolean).join(' • ');
+  }
+  if (tipo === 'TRANSFER') {
+    const t = dt.tipoTransferencia || 'ATS';
+    const amp = dt.capacidadAmperios || dt.amperajeNominal || dt.amperaje || '';
+    const v = dt.tensionNominal || '';
+    return [`${/mts/i.test(t) ? 'MTS' : 'ATS'} ${amp ? `${amp}${/a$/i.test(String(amp)) ? '' : 'A'}` : ''}`.trim(), v].filter(Boolean).join(' • ');
+  }
+  if (tipo === 'PUNTO_SUMINISTRO' || tipo === 'PUNTO_MEDICION') {
+    const marca = node?.marcaMedidor || dt.marcaMedidor || node?.marcaModeloMedidor || dt.marcaModeloMedidor || '';
+    const num = node?.numeroMedidor || dt.numeroMedidor || node?.serialMedidor || dt.serialMedidor || node?.numeroSerieAno || dt.numeroSerieAno || '';
+    return [marca, num].filter(Boolean).join(' ');
+  }
+  if (tipo === 'BANCO_CONDENSADOR') {
+    const kvar = dt.potenciaReactivaTotal || dt.kvarTotal || '';
+    const v = dt.tensionNominal || dt.tensionCondensador || '';
+    return [kvar ? `${kvar}${/kvar/i.test(String(kvar)) ? '' : ' kVAR'}` : '', v].filter(Boolean).join(' • ');
+  }
+  return dt.tensionNominal || node?.nivelTension || '';
+}
+
+function splitNodeNameLines(name, maxLen = 18) {
+  const s = String(name || 'Equipo').trim();
+  if (s.length <= maxLen) return [s];
+  const words = s.split(/\s+/);
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    const candidate = cur ? `${cur} ${w}` : w;
+    if (candidate.length <= maxLen) {
+      cur = candidate;
+    } else {
+      if (cur) lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  if (lines.length <= 3) return lines;
+  const trimmed = lines.slice(0, 3);
+  trimmed[2] = `${trimmed[2].slice(0, Math.max(4, maxLen - 1))}…`;
+  return trimmed;
+}
+
+/**
+ * Detecta las ramas independientes (componentes conexos) del diagrama,
+ * agrupando también los Generadores unidos por emergencyLinks dentro de la rama de su ATS.
+ */
+export function detectDiagramBranches(nodes = [], emergencyLinks = []) {
+  if (!Array.isArray(nodes) || nodes.length === 0) return [];
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const adj = new Map(nodes.map((n) => [n.id, new Set()]));
+
+  nodes.forEach((n) => {
+    if (n.parentId && nodeMap.has(n.parentId)) {
+      adj.get(n.id).add(n.parentId);
+      adj.get(n.parentId).add(n.id);
+    }
+  });
+
+  (emergencyLinks || []).forEach((lnk) => {
+    if (adj.has(lnk.sourceId) && adj.has(lnk.targetId)) {
+      adj.get(lnk.sourceId).add(lnk.targetId);
+      adj.get(lnk.targetId).add(lnk.sourceId);
+    }
+  });
+
+  const visited = new Set();
+  const branches = [];
+  const sortedNodes = [...nodes].sort((a, b) => (a.level ?? 0) - (b.level ?? 0));
+
+  sortedNodes.forEach((seed) => {
+    if (visited.has(seed.id)) return;
+    const compIds = [];
+    const queue = [seed.id];
+    visited.add(seed.id);
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      compIds.push(cur);
+      (adj.get(cur) || []).forEach((nbr) => {
+        if (!visited.has(nbr)) {
+          visited.add(nbr);
+          queue.push(nbr);
+        }
+      });
+    }
+    const compNodes = compIds.map((id) => nodeMap.get(id)).filter(Boolean);
+    const rootNode = [...compNodes].sort((a, b) => (a.level ?? 0) - (b.level ?? 0))[0] || seed;
+    branches.push({
+      id: rootNode.id,
+      rootName: rootNode.nombre || 'Rama',
+      rootCode: getElementCode(rootNode, rootNode.tipoElemento),
+      nodeIds: compIds,
+      nodes: compNodes
+    });
+  });
+
+  return branches;
+}
+
+/**
+ * Motor de Auto-Compactación por Ramas para aprovechar ~1.45:1 de hoja horizontal.
+ */
+export function computeCompactLayout(nodes = [], emergencyLinks = []) {
+  if (!Array.isArray(nodes) || nodes.length === 0) return {};
+  const branches = detectDiagramBranches(nodes, emergencyLinks);
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const minSiblingGap = 155;
+  const levelGap = 145;
+
+  const branchLayouts = branches.map((branch) => {
+    const bSet = new Set(branch.nodeIds);
+    const roots = branch.nodes
+      .filter((n) => !n.parentId || !bSet.has(n.parentId))
+      .sort((a, b) => (a.level ?? 0) - (b.level ?? 0));
+
+    const widthMemo = new Map();
+    const calcSubtreeWidth = (id, seen = new Set()) => {
+      if (widthMemo.has(id)) return widthMemo.get(id);
+      if (seen.has(id)) return minSiblingGap;
+      seen.add(id);
+      const n = nodeMap.get(id);
+      const kids = (n?.children || []).filter((cid) => bSet.has(cid));
+      const baseW = kids.length > 0 ? 210 : minSiblingGap;
+      if (kids.length === 0) {
+        widthMemo.set(id, baseW);
+        return baseW;
+      }
+      const sumKids = kids.reduce((acc, cid) => acc + calcSubtreeWidth(cid, new Set(seen)), 0);
+      const total = Math.max(baseW, sumKids);
+      widthMemo.set(id, total);
+      return total;
+    };
+
+    const localCoords = {};
+    const placeNode = (id, centerX, depthIdx, seen = new Set()) => {
+      if (seen.has(id)) return;
+      seen.add(id);
+      localCoords[id] = {
+        x: Math.round(centerX / 20) * 20,
+        y: Math.round((depthIdx * levelGap) / 20) * 20
+      };
+      const n = nodeMap.get(id);
+      const kids = (n?.children || []).filter((cid) => bSet.has(cid));
+      if (kids.length === 0) return;
+      const totalW = kids.reduce((acc, cid) => acc + calcSubtreeWidth(cid), 0);
+      let cursor = centerX - totalW / 2;
+      kids.forEach((cid) => {
+        const cw = calcSubtreeWidth(cid);
+        placeNode(cid, cursor + cw / 2, depthIdx + 1, seen);
+        cursor += cw;
+      });
+    };
+
+    let rootCursor = 0;
+    const seenAll = new Set();
+    roots.forEach((r) => {
+      const rw = calcSubtreeWidth(r.id);
+      placeNode(r.id, rootCursor + rw / 2, 0, seenAll);
+      rootCursor += rw + 60;
+    });
+
+    const xs = Object.values(localCoords).map((c) => c.x);
+    const ys = Object.values(localCoords).map((c) => c.y);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
+
+    // Normalizar origen local a (0,0)
+    Object.keys(localCoords).forEach((id) => {
+      localCoords[id].x -= minX;
+      localCoords[id].y -= minY;
+    });
+
+    return {
+      localCoords,
+      w: Math.max(minSiblingGap, maxX - minX + 180),
+      h: Math.max(120, maxY - minY + 130)
+    };
+  });
+
+  // Empaquetado inteligente: si lado a lado supera aspectRatio > 1.85, apilar verticalmente
+  const sumW = branchLayouts.reduce((acc, b) => acc + b.w, 0) + Math.max(0, branchLayouts.length - 1) * 90;
+  const maxH = Math.max(...branchLayouts.map((b) => b.h));
+  const stackVertically = branchLayouts.length >= 2 && (sumW / Math.max(1, maxH)) > 1.85;
+
+  const finalCoords = {};
+  const startOffsetX = 180;
+  const startOffsetY = 120;
+
+  if (stackVertically) {
+    const maxBranchW = Math.max(...branchLayouts.map((b) => b.w));
+    let curY = startOffsetY;
+    branchLayouts.forEach((b) => {
+      const xShift = startOffsetX + Math.round(((maxBranchW - b.w) / 2) / 20) * 20;
+      Object.entries(b.localCoords).forEach(([id, pt]) => {
+        finalCoords[id] = {
+          x: Math.round((pt.x + xShift) / 20) * 20,
+          y: Math.round((pt.y + curY) / 20) * 20
+        };
+      });
+      curY += b.h + 120;
+    });
+  } else {
+    let curX = startOffsetX;
+    branchLayouts.forEach((b) => {
+      Object.entries(b.localCoords).forEach(([id, pt]) => {
+        finalCoords[id] = {
+          x: Math.round((pt.x + curX) / 20) * 20,
+          y: Math.round((pt.y + startOffsetY) / 20) * 20
+        };
+      });
+      curX += b.w + 90;
+    });
+  }
+
+  return finalCoords;
+}
+
 export default function DiagramaUnifilarBlueprint({ 
   elementos = [], 
   companyName = 'EMPRESA', 
@@ -125,7 +471,10 @@ export default function DiagramaUnifilarBlueprint({
   proyectoId = null,
   interactive = false,
   selectedNodeId = null,
-  onNodeSelect = null
+  onNodeSelect = null,
+  expandedNodeIds: propExpandedNodeIds = [],
+  viewMode: propViewMode = null,
+  printDensityBoost = null
 }) {
   const containerRef = useRef(null);
   const { updateElementoUnifilar } = useStore();
@@ -135,6 +484,9 @@ export default function DiagramaUnifilarBlueprint({
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
   const [panStart, setPanStart] = useState({ x: 0, y: 0 });
+  const [showTechLabels, setShowTechLabels] = useState(true);
+  const [localViewMode, setLocalViewMode] = useState('schematic'); // 'schematic' | 'circuits'
+  const activeViewMode = propViewMode || localViewMode;
 
   // Estados de arrastre de Nodos individuales
   const [activeDragNodeId, setActiveDragNodeId] = useState(null);
@@ -485,10 +837,10 @@ export default function DiagramaUnifilarBlueprint({
     return autoLayoutCoords[nodeId] || { x: 200, y: 200 };
   }, [tempNodePositions, nodes, autoLayoutCoords]);
 
-  // Bounding box real de los nodos y badges (sin rejilla)
+  // Bounding box real de los nodos, gabinetes expandidos y badges (sin rejilla)
   const contentBounds = useMemo(
-    () => computeDiagramBounds(nodes, getNodeCoords, emergencyLinks),
-    [nodes, getNodeCoords, emergencyLinks]
+    () => computeDiagramBounds(nodes, getNodeCoords, emergencyLinks, { viewMode: activeViewMode, expandedNodeIds: propExpandedNodeIds }),
+    [nodes, getNodeCoords, emergencyLinks, activeViewMode, propExpandedNodeIds]
   );
 
   // Encajar todo (Centrar todo) usando el bounding box real o el marco de encuadre
@@ -499,7 +851,7 @@ export default function DiagramaUnifilarBlueprint({
 
     const bounds = customBounds || (
       overrideCoordsMap
-        ? computeDiagramBounds(nodes, (id) => getNodeCoords(id, overrideCoordsMap), emergencyLinks)
+        ? computeDiagramBounds(nodes, (id) => getNodeCoords(id, overrideCoordsMap), emergencyLinks, { viewMode: activeViewMode, expandedNodeIds: propExpandedNodeIds })
         : contentBounds
     );
 
@@ -539,6 +891,31 @@ export default function DiagramaUnifilarBlueprint({
       handleFitToScreen(autoLayoutCoords);
     });
   }, [interactive, nodes, autoLayoutCoords, updateElementoUnifilar, handleFitToScreen]);
+
+  // Compactar para plano (empaquetado por ramas a proporción de hoja horizontal)
+  const handleCompactLayout = useCallback(() => {
+    if (!interactive || nodes.length === 0) return;
+    const compactCoords = computeCompactLayout(nodes, emergencyLinks);
+    setTempNodePositions({});
+    nodes.forEach((node) => {
+      const targetPos = compactCoords[node.id];
+      if (!targetPos) return;
+      const curX = node.datosTecnicos?.positionX;
+      const curY = node.datosTecnicos?.positionY;
+      if (curX !== targetPos.x || curY !== targetPos.y) {
+        updateElementoUnifilar(node.proyectoId, node.id, {
+          datosTecnicos: {
+            ...(node.datosTecnicos || {}),
+            positionX: targetPos.x,
+            positionY: targetPos.y
+          }
+        });
+      }
+    });
+    requestAnimationFrame(() => {
+      handleFitToScreen(compactCoords);
+    });
+  }, [interactive, nodes, emergencyLinks, updateElementoUnifilar, handleFitToScreen]);
 
   const hasCustomPositions = useMemo(() => {
     if (Object.keys(tempNodePositions).length > 0) return true;
@@ -737,75 +1114,222 @@ export default function DiagramaUnifilarBlueprint({
     handleAutoOrganize();
   };
 
-  // RENDERIZADO DE SÍMBOLOS ELÉCTRICOS
-  const renderNodeSymbol = (type, isPrint) => {
+  // RENDERIZADO DE SÍMBOLOS ELÉCTRICOS CAD / COVENIN 200
+  const renderNodeSymbol = (node, isPrint, isExpandedTablero = false) => {
+    const type = String(node?.tipoElemento || 'TABLERO').toUpperCase();
+    const dt = node?.datosTecnicos || {};
+    const strokeMain = isPrint ? '#000000' : '#e2e8f0';
+    const bgFill = isPrint ? '#ffffff' : '#020617';
+
     const accentColor = isPrint ? '#000000' : '#f59e0b';
-    const trafoColor = isPrint ? '#000000' : '#8b5cf6';
-    const transferColor = isPrint ? '#000000' : '#10b981';
-    const capacitorColor = isPrint ? '#000000' : '#06b6d4';
-    const subColor = isPrint ? '#000000' : '#ec4899';
-    const activeFill = isPrint ? 'none' : undefined;
+    const trafoColor = isPrint ? '#000000' : '#a78bfa';
+    const transferColor = isPrint ? '#000000' : '#34d399';
+    const capacitorColor = isPrint ? '#000000' : '#22d3ee';
+    const tableroColor = isPrint ? '#000000' : '#38bdf8';
+    const meterColor = isPrint ? '#000000' : '#38bdf8';
 
     switch (type) {
+      case 'PUNTO_SUMINISTRO':
+      case 'PUNTO_MEDICION': {
+        const tipoMed = String(node?.tipoMedicion || dt?.tipoMedicion || '').toUpperCase();
+        const tcRel = node?.relacionTc || dt?.relacionTc || dt?.tcRelacion || '';
+        const hasTc = tipoMed.includes('INDIRECTA') || tipoMed.includes('TC') || Boolean(tcRel);
+        return (
+          <g>
+            <line x1="0" y1="-28" x2="0" y2="-20" stroke={meterColor} strokeWidth="2" />
+            <line x1="0" y1="20" x2="0" y2="28" stroke={meterColor} strokeWidth="2" />
+            {hasTc && (
+              <g>
+                <circle cx="0" cy="-24" r="4.5" fill="none" stroke={meterColor} strokeWidth="1.6" />
+                <text x="8" y="-22" fontSize="6.5" fontWeight="bold" fill={meterColor} className="font-mono">
+                  {tcRel ? `TC ${tcRel}` : 'TC'}
+                </text>
+              </g>
+            )}
+            <rect x="-16" y="-20" width="32" height="40" rx="2" fill={isPrint ? '#ffffff' : '#082f49'} stroke={meterColor} strokeWidth="2.2" />
+            <line x1="-16" y1="-7" x2="16" y2="-7" stroke={meterColor} strokeWidth="1.6" />
+            <text x="0" y="9" textAnchor="middle" fill={meterColor} fontSize="10.5" fontWeight="bold" className="font-mono">kWh</text>
+          </g>
+        );
+      }
       case 'GENERADOR':
         return (
           <g>
-            <circle cx="0" cy="0" r="20" fill={activeFill || '#1e1b4b'} stroke={accentColor} strokeWidth="2.5" />
-            <text x="0" y="5" textAnchor="middle" fill={accentColor} className="text-sm font-black font-mono">G</text>
+            <circle cx="0" cy="0" r="19" fill={isPrint ? '#ffffff' : '#1e1b4b'} stroke={accentColor} strokeWidth="2.4" />
+            <text x="0" y="4" textAnchor="middle" fill={accentColor} fontSize="14" fontWeight="bold" className="font-mono">G</text>
+            <text x="0" y="13" textAnchor="middle" fill={accentColor} fontSize="9" fontWeight="bold" className="font-mono">~</text>
+            <line x1="0" y1="19" x2="0" y2="26" stroke={accentColor} strokeWidth="2" />
           </g>
         );
-      case 'TRANSFORMADOR':
-        return (
-          <g transform="scale(1)">
-            <circle cx="0" cy="-8" r="14" fill="none" stroke={trafoColor} strokeWidth="2.5" />
-            <circle cx="0" cy="8" r="14" fill="none" stroke={trafoColor} strokeWidth="2.5" />
-          </g>
-        );
-      case 'TRANSFER':
+      case 'TRANSFORMADOR': {
+        const connRaw = String(dt?.tipoConexion || dt?.conexion || '').toUpperCase();
+        let connTag = '';
+        if (connRaw.includes('DELTA') && connRaw.includes('ESTRELLA')) connTag = 'Δ/Y';
+        else if (connRaw.includes('DELTA')) connTag = 'Δ';
+        else if (connRaw.includes('ESTRELLA')) connTag = 'Y';
+        const hasGnd = connRaw.includes('ESTRELLA') || Boolean(dt?.spt?.conductorCalibre || dt?.spt?.electrodoCantidad);
+        const alimText = `${node?.alimentadoPor || ''} ${dt?.voltajePrimario || dt?.tensionPrimaria || ''}`.toUpperCase();
+        const isCorpoelecRoot = !node?.parentId && (alimText.includes('CORPOELEC') || alimText.includes('13.8'));
         return (
           <g>
-            <rect x="-24" y="-14" width="48" height="28" rx="5" fill={activeFill || '#022c22'} stroke={transferColor} strokeWidth="2.5" />
-            <text x="0" y="4" textAnchor="middle" fill={transferColor} className="text-[9px] font-black font-mono">ATS</text>
+            {isCorpoelecRoot && (
+              <g>
+                <rect x="-46" y="-44" width="92" height="13" rx="2" fill={isPrint ? '#ffffff' : '#1e1b4b'} stroke={trafoColor} strokeWidth="1.2" />
+                <text x="0" y="-35" textAnchor="middle" fontSize="6.5" fontWeight="bold" fill={trafoColor} className="font-mono">CORPOELEC 13.8 kV</text>
+                <line x1="0" y1="-31" x2="0" y2="-21" stroke={trafoColor} strokeWidth="1.8" />
+              </g>
+            )}
+            <line x1="0" y1="-26" x2="0" y2="-21" stroke={trafoColor} strokeWidth="2" />
+            <circle cx="0" cy="-8" r="13" fill="none" stroke={trafoColor} strokeWidth="2.3" />
+            <circle cx="0" cy="8" r="13" fill="none" stroke={trafoColor} strokeWidth="2.3" />
+            <line x1="0" y1="21" x2="0" y2="26" stroke={trafoColor} strokeWidth="2" />
+            {(connTag || hasGnd) && (
+              <g transform="translate(18, 2)">
+                {connTag && (
+                  <text x="0" y="-2" fontSize="7.5" fontWeight="bold" fill={trafoColor} className="font-mono">{connTag}</text>
+                )}
+                {hasGnd && (
+                  <g transform="translate(2, 4)">
+                    <line x1="0" y1="-4" x2="0" y2="3" stroke={trafoColor} strokeWidth="1.3" />
+                    <line x1="-5" y1="3" x2="5" y2="3" stroke={trafoColor} strokeWidth="1.3" />
+                    <line x1="-3" y1="5.5" x2="3" y2="5.5" stroke={trafoColor} strokeWidth="1.1" />
+                    <line x1="-1.5" y1="8" x2="1.5" y2="8" stroke={trafoColor} strokeWidth="1" />
+                  </g>
+                )}
+              </g>
+            )}
           </g>
         );
+      }
+      case 'TRANSFER': {
+        const tipoTr = String(dt?.tipoTransferencia || dt?.tipoTransferenciaOperativa || '').toUpperCase();
+        const trLabel = tipoTr.includes('MANUAL') || tipoTr.includes('MTS') ? 'MTS' : 'ATS';
+        return (
+          <g>
+            <line x1="-14" y1="-22" x2="-14" y2="-15" stroke={transferColor} strokeWidth="2" />
+            <line x1="14" y1="-22" x2="14" y2="-15" stroke={transferColor} strokeWidth="2" />
+            <rect x="-26" y="-15" width="52" height="30" rx="3" fill={isPrint ? '#ffffff' : '#022c22'} stroke={transferColor} strokeWidth="2.3" />
+            <text x="0" y="4" textAnchor="middle" fill={transferColor} fontSize="10" fontWeight="bold" className="font-mono">{trLabel}</text>
+            <line x1="0" y1="15" x2="0" y2="22" stroke={transferColor} strokeWidth="2" />
+          </g>
+        );
+      }
       case 'PUESTA_TIERRA':
         return (
-          <g transform="scale(0.9)">
-            <line x1="0" y1="-18" x2="0" y2="4" stroke={transferColor} strokeWidth="2.5" />
-            <line x1="-14" y1="4" x2="14" y2="4" stroke={transferColor} strokeWidth="2.5" />
-            <line x1="-9" y1="10" x2="9" y2="10" stroke={transferColor} strokeWidth="2" />
-            <line x1="-4" y1="16" x2="4" y2="16" stroke={transferColor} strokeWidth="1.5" />
-          </g>
-        );
-      case 'SUBESTACION':
-        return (
           <g>
-            <polygon points="0,-20 18,-6 11,16 -11,16 -18,-6" fill={activeFill || '#311042'} stroke={subColor} strokeWidth="2.5" />
-            <rect x="-6" y="-6" width="12" height="12" fill="none" stroke={subColor} strokeWidth="1.5" />
+            <line x1="0" y1="-18" x2="0" y2="4" stroke={transferColor} strokeWidth="2.3" />
+            <line x1="-14" y1="4" x2="14" y2="4" stroke={transferColor} strokeWidth="2.3" />
+            <line x1="-9" y1="10" x2="9" y2="10" stroke={transferColor} strokeWidth="2" />
+            <line x1="-4" y1="16" x2="4" y2="16" stroke={transferColor} strokeWidth="1.6" />
           </g>
         );
       case 'BANCO_CONDENSADOR':
-      case 'OTRO':
         return (
           <g>
-            <circle cx="0" cy="0" r="18" fill={activeFill || '#083344'} stroke={capacitorColor} strokeWidth="2.5" />
-            <line x1="-5" y1="-8" x2="-5" y2="8" stroke={capacitorColor} strokeWidth="2" />
-            <line x1="5" y1="-8" x2="5" y2="8" stroke={capacitorColor} strokeWidth="2" />
-            <line x1="-12" y1="0" x2="-5" y2="0" stroke={capacitorColor} strokeWidth="1.5" />
-            <line x1="5" y1="0" x2="12" y2="0" stroke={capacitorColor} strokeWidth="1.5" />
+            <rect x="-20" y="-18" width="40" height="36" rx="3" fill={isPrint ? '#ffffff' : '#083344'} stroke={capacitorColor} strokeWidth="2.2" />
+            <line x1="0" y1="-24" x2="0" y2="-5" stroke={capacitorColor} strokeWidth="2" />
+            <line x1="-10" y1="-5" x2="10" y2="-5" stroke={capacitorColor} strokeWidth="3" />
+            <line x1="-10" y1="5" x2="10" y2="5" stroke={capacitorColor} strokeWidth="3" />
+            <line x1="0" y1="5" x2="0" y2="24" stroke={capacitorColor} strokeWidth="2" />
           </g>
         );
+      case 'CCM':
+        return (
+          <g>
+            <line x1="0" y1="-26" x2="0" y2="-20" stroke={strokeMain} strokeWidth="2" />
+            <rect x="-20" y="-20" width="40" height="40" rx="2" fill={isPrint ? '#ffffff' : '#0f172a'} stroke={strokeMain} strokeWidth="2.2" />
+            <line x1="-20" y1="-12" x2="20" y2="-12" stroke={strokeMain} strokeWidth="2.2" />
+            <line x1="-20" y1="12" x2="20" y2="12" stroke={strokeMain} strokeWidth="2.2" />
+            <text x="0" y="4" textAnchor="middle" fill={strokeMain} fontSize="10" fontWeight="bold" className="font-mono">MCC</text>
+            <line x1="0" y1="20" x2="0" y2="26" stroke={strokeMain} strokeWidth="2" />
+          </g>
+        );
+      case 'SUBESTACION':
+      case 'OTRO': {
+        const upName = String(node?.nombre || '').toUpperCase();
+        if (upName.includes('UPS') || upName.includes('INVERSOR')) {
+          return (
+            <g>
+              <rect x="-22" y="-15" width="44" height="30" rx="2" fill={bgFill} stroke={strokeMain} strokeWidth="2" />
+              <line x1="-22" y1="15" x2="22" y2="-15" stroke={strokeMain} strokeWidth="1.5" />
+              <text x="-11" y="-2" textAnchor="middle" fontSize="7" fontWeight="bold" fill={strokeMain} className="font-mono">DC</text>
+              <text x="11" y="9" textAnchor="middle" fontSize="7" fontWeight="bold" fill={strokeMain} className="font-mono">AC</text>
+              <rect x="24" y="-8" width="9" height="16" rx="1" fill="none" stroke={strokeMain} strokeWidth="1.5" />
+              <line x1="26" y1="-2" x2="31" y2="-2" stroke={strokeMain} strokeWidth="1.5" />
+              <line x1="27" y1="2" x2="30" y2="2" stroke={strokeMain} strokeWidth="1.5" />
+            </g>
+          );
+        }
+        return (
+          <g>
+            <rect x="-22" y="-16" width="44" height="32" rx="3" fill={bgFill} stroke={strokeMain} strokeWidth="2.2" />
+            <text x="0" y="3" textAnchor="middle" fontSize="7.5" fontWeight="bold" fill={strokeMain} className="font-mono">
+              {type === 'SUBESTACION' ? 'SUB' : 'EQP'}
+            </text>
+          </g>
+        );
+      }
       case 'TABLERO':
-      default:
+      default: {
+        const cab = isExpandedTablero ? getExpandedCabinetMetrics(node) : null;
+        if (cab) {
+          const { boxW, boxH, activeCircuits } = cab;
+          const halfW = boxW / 2;
+          const bp = node?.breakerPrincipal || cab.dt?.breakerPrincipal || {};
+          return (
+            <g>
+              <rect
+                x={-halfW}
+                y="-18"
+                width={boxW}
+                height={boxH}
+                rx="4"
+                fill={isPrint ? '#ffffff' : '#0b1526'}
+                stroke={tableroColor}
+                strokeWidth="1.8"
+                strokeDasharray="6,4"
+              />
+              <text x={-halfW + 6} y="-6" fontSize="7.5" fontWeight="bold" fill={tableroColor} className="font-mono">
+                {String(node?.nombre || 'TABLERO').slice(0, 26)}
+              </text>
+              {/* Acometida y Breaker Principal */}
+              <line x1="0" y1="-26" x2="0" y2="-2" stroke={tableroColor} strokeWidth="2" />
+              {bp.amp && (
+                <path d="M -4 -10 A 5 5 0 0 1 4 -10" fill="none" stroke={tableroColor} strokeWidth="1.6" />
+              )}
+              {/* Barra colectora horizontal gruesa */}
+              <line x1={-halfW + 10} y1="2" x2={halfW - 10} y2="2" stroke={tableroColor} strokeWidth="3.5" />
+              {/* Derivaciones de circuitos */}
+              {activeCircuits.map((c, ci) => {
+                const ry = 16 + ci * 14;
+                const polesTxt = Array.isArray(c.poles) && c.poles.length > 0 ? c.poles.join('-') : (c.posicionPolo || String(ci + 1));
+                const brkTxt = c.breaker?.amp ? `${c.breaker.amp}A` : '';
+                const calTxt = c.conductor || c.calibre || '';
+                const loadTxt = String(c.equipo || c.descripcion || 'CARGA').slice(0, 20);
+                const rowText = [polesTxt, brkTxt, calTxt, loadTxt].filter(Boolean).join(' | ');
+                return (
+                  <g key={`cab-ckt-${ci}`}>
+                    <line x1={-halfW + 14} y1={ry - 3} x2={-halfW + 24} y2={ry - 3} stroke={tableroColor} strokeWidth="1.2" />
+                    <path d={`M ${-halfW + 24} ${ry - 5} A 3 3 0 0 1 ${-halfW + 29} ${ry - 5}`} fill="none" stroke={tableroColor} strokeWidth="1.3" />
+                    <text x={-halfW + 33} y={ry} fontSize="6.5" fill={isPrint ? '#0f172a' : '#cbd5e1'} className="font-mono">
+                      {rowText}
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+          );
+        }
         return (
           <g>
-            <rect x="-26" y="-18" width="52" height="36" rx="4" fill={activeFill || '#082f49'} stroke={isPrint ? '#000000' : '#0ea5e9'} strokeWidth="2.5" />
-            <line x1="0" y1="-14" x2="0" y2="14" stroke={isPrint ? '#000000' : '#0ea5e9'} strokeWidth="1" strokeDasharray="3,3" />
-            <rect x="-18" y="-11" width="8" height="5" fill={isPrint ? '#000000' : '#0ea5e9'} />
-            <rect x="10" y="-3" width="8" height="5" fill={isPrint ? '#000000' : '#0ea5e9'} />
-            <rect x="-18" y="5" width="8" height="5" fill={isPrint ? '#000000' : '#0ea5e9'} />
+            <line x1="0" y1="-23" x2="0" y2="-16" stroke={tableroColor} strokeWidth="2" />
+            <line x1="0" y1="16" x2="0" y2="23" stroke={tableroColor} strokeWidth="2" />
+            <rect x="-24" y="-16" width="48" height="32" fill={isPrint ? '#ffffff' : '#082f49'} stroke={tableroColor} strokeWidth="2.2" />
+            <polygon points="-24,16 24,16 24,-16" fill={tableroColor} />
+            <line x1="-24" y1="16" x2="24" y2="-16" stroke={tableroColor} strokeWidth="1.8" />
           </g>
         );
+      }
     }
   };
 
@@ -863,6 +1387,28 @@ export default function DiagramaUnifilarBlueprint({
     setIsCropMode(false);
     handleFitToScreen();
   };
+
+  const branchesMeta = useMemo(() => {
+    const branches = detectDiagramBranches(nodes, emergencyLinks);
+    return branches.map((b) => {
+      const bEmergency = emergencyLinks.filter((l) => b.nodeIds.includes(l.sourceId) && b.nodeIds.includes(l.targetId));
+      const bBounds = computeDiagramBounds(b.nodes, getNodeCoords, bEmergency, {
+        viewMode: activeViewMode,
+        expandedNodeIds: propExpandedNodeIds
+      });
+      return {
+        id: b.id,
+        rootName: b.rootName,
+        rootCode: b.rootCode,
+        count: b.nodes.length,
+        viewBox: `${bBounds.minX} ${bBounds.minY} ${bBounds.width} ${bBounds.height}`
+      };
+    });
+  }, [nodes, emergencyLinks, getNodeCoords, activeViewMode, propExpandedNodeIds]);
+
+  const scaleBoost = !isDarkTheme
+    ? (printDensityBoost || Math.max(1.15, Math.min(2.1, Math.max(contentBounds.width, contentBounds.height) / 1450)))
+    : 1;
 
   return (
     <div 
@@ -933,6 +1479,34 @@ export default function DiagramaUnifilarBlueprint({
 
             <button
               type="button"
+              onClick={() => setShowTechLabels((v) => !v)}
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 min-h-[36px] border ${
+                showTechLabels
+                  ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                  : 'border-transparent hover:bg-slate-800 text-slate-300'
+              }`}
+              title="Mostrar u ocultar etiquetas técnicas sobre líneas de conexión"
+            >
+              <Tag className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Etiquetas técnicas</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setLocalViewMode((m) => (m === 'schematic' ? 'circuits' : 'schematic'))}
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 min-h-[36px] border ${
+                activeViewMode === 'circuits'
+                  ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                  : 'border-transparent hover:bg-slate-800 text-slate-300'
+              }`}
+              title="Alternar entre Vista Esquemática compacta y Vista con Circuitos expandidos"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">{activeViewMode === 'circuits' ? 'Vista con Circuitos' : 'Vista Esquemática'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleToggleCropMode}
               className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 min-h-[36px] border ${
                 isCropMode || savedCrop
@@ -967,6 +1541,16 @@ export default function DiagramaUnifilarBlueprint({
                 </button>
               </>
             )}
+
+            <button
+              type="button"
+              onClick={handleCompactLayout}
+              className="px-2.5 py-1.5 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 min-h-[36px]"
+              title="Compactar ramas independientes para aprovechar al máximo la hoja horizontal"
+            >
+              <Minimize2 className="w-3.5 h-3.5" />
+              <span>Compactar para plano</span>
+            </button>
 
             <button
               type="button"
@@ -1017,10 +1601,12 @@ export default function DiagramaUnifilarBlueprint({
               data-unifilar-svg="true"
               data-content-viewbox={contentViewBoxStr}
               data-crop-viewbox={cropViewBoxStr || ''}
+              data-branches-meta={JSON.stringify(branchesMeta)}
               viewBox={isDarkTheme ? `0 0 ${width} ${height}` : reportViewBoxStr}
               preserveAspectRatio="xMidYMid meet"
               width={isDarkTheme ? width : '100%'}
               height={isDarkTheme ? height : '100%'}
+              textRendering="geometricPrecision"
               className="overflow-visible font-mono select-none"
             >
               {/* Defs para Rejilla CAD y Marcadores */}
@@ -1075,74 +1661,145 @@ export default function DiagramaUnifilarBlueprint({
                 <rect x={gridMinX} y={gridMinY} width={gridW} height={gridH} fill="url(#cad-grid)" />
               )}
 
-              {/* 1. Líneas Conectoras Primarias / Normales (CAD Ortogonal con flechas) */}
+              {/* 1. Líneas Conectoras Primarias / Normales (CAD Ortogonal con flechas, breaker y etiquetas) */}
               {nodes.map((node) => {
                 if (!node.parentId) return null;
+                const parentNode = nodes.find((n) => n.id === node.parentId);
                 const parentCoords = getNodeCoords(node.parentId);
                 const childCoords = getNodeCoords(node.id);
+                const isChildTransfer = String(node.tipoElemento || '').toUpperCase() === 'TRANSFER';
+                const targetX = isChildTransfer ? childCoords.x - 14 : childCoords.x;
+                const targetY = isChildTransfer ? childCoords.y - 16 : childCoords.y - 20;
+                const startY = parentCoords.y + 22;
 
                 // Línea con ángulo de 90° (Ortogonal)
-                const midY = (parentCoords.y + childCoords.y) / 2;
-                const pathData = `M ${parentCoords.x} ${parentCoords.y} L ${parentCoords.x} ${midY} L ${childCoords.x} ${midY} L ${childCoords.x} ${childCoords.y}`;
+                const midY = (startY + targetY) / 2;
+                const pathData = `M ${parentCoords.x} ${startY} L ${parentCoords.x} ${midY} L ${targetX} ${midY} L ${targetX} ${targetY}`;
+                const meta = showTechLabels ? resolveLinkMetadata(parentNode, node) : null;
+                const labelX = (parentCoords.x + targetX) / 2;
+                const labelY = midY;
+                const lineStroke = isDarkTheme ? '#64748b' : '#000000';
+                const canvasBg = isDarkTheme ? '#020617' : '#ffffff';
 
                 return (
                   <g key={`link-${node.id}`}>
-                    <path 
-                      d={pathData} 
-                      fill="none" 
-                      stroke="transparent" 
-                      strokeWidth="10" 
+                    <path
+                      d={pathData}
+                      fill="none"
+                      stroke="transparent"
+                      strokeWidth="10"
                     />
-                    <path 
-                      d={pathData} 
-                      fill="none" 
-                      stroke={isDarkTheme ? '#475569' : '#000000'} 
-                      strokeWidth={isDarkTheme ? '2.5' : '1.5'} 
+                    <path
+                      d={pathData}
+                      fill="none"
+                      stroke={lineStroke}
+                      strokeWidth={isDarkTheme ? '2.2' : String(Math.max(1.5, 1.35 * scaleBoost).toFixed(2))}
                       markerEnd={isDarkTheme ? 'url(#arrow-slate)' : 'url(#arrow-black)'}
                     />
+                    {meta && (
+                      <g>
+                        {/* Arco semicircular de Breaker sobre el tramo saliente */}
+                        {meta.breakerTxt && (
+                          <path
+                            d={`M ${parentCoords.x} ${startY + 8} A 6 6 0 0 1 ${parentCoords.x} ${startY + 20}`}
+                            fill="none"
+                            stroke={isDarkTheme ? '#f59e0b' : '#000000'}
+                            strokeWidth={isDarkTheme ? '1.6' : String(Math.max(1.5, 1.4 * scaleBoost).toFixed(2))}
+                          />
+                        )}
+                        {/* Trazos oblicuos de fases (2F o 3F) */}
+                        {meta.fasesCount > 0 && Array.from({ length: meta.fasesCount }).map((_, fi) => {
+                          const ty = targetY - 12 - fi * 5;
+                          return (
+                            <line
+                              key={`ph-${fi}`}
+                              x1={targetX - 5}
+                              y1={ty + 3}
+                              x2={targetX + 5}
+                              y2={ty - 3}
+                              stroke={lineStroke}
+                              strokeWidth={isDarkTheme ? '1.2' : String(Math.max(1.2, 1.1 * scaleBoost).toFixed(2))}
+                            />
+                          );
+                        })}
+                        {/* Etiqueta técnica compacta con fondo sólido limpio */}
+                        {meta.label && (() => {
+                          const lblText = meta.label.slice(0, 32);
+                          const lblFont = isDarkTheme ? 7.2 : Math.round(9 * scaleBoost * 10) / 10;
+                          const boxW = lblText.length * (lblFont * 0.62) + 14;
+                          const boxH = lblFont + 6;
+                          return (
+                            <g>
+                              <rect
+                                x={labelX - boxW / 2}
+                                y={labelY - boxH / 2}
+                                width={boxW}
+                                height={boxH}
+                                rx="3"
+                                fill={canvasBg}
+                                stroke={isDarkTheme ? '#334155' : '#94a3b8'}
+                                strokeWidth="0.8"
+                              />
+                              <text
+                                x={labelX}
+                                y={labelY + lblFont * 0.35}
+                                textAnchor="middle"
+                                fontSize={lblFont}
+                                fontWeight="bold"
+                                fill={isDarkTheme ? '#e2e8f0' : '#0f172a'}
+                                className="font-mono select-none"
+                              >
+                                {lblText}
+                              </text>
+                            </g>
+                          );
+                        })()}
+                      </g>
+                    )}
                   </g>
                 );
               })}
 
-              {/* 1.2 Líneas Conectoras de Emergencia (Generador -> ATS/MTS) (Observación 18) */}
+              {/* 1.2 Líneas Conectoras de Emergencia (Generador -> borne superior derecho del ATS/MTS) */}
               {emergencyLinks.map((link) => {
                 const genCoords = getNodeCoords(link.sourceId);
                 const atsCoords = getNodeCoords(link.targetId);
-                
-                // Conectar desde el lado derecho del Generador hacia la entrada de emergencia del ATS
-                const midX = (genCoords.x + atsCoords.x) / 2;
-                const midY = (genCoords.y + atsCoords.y) / 2;
-                const pathData = `M ${genCoords.x} ${genCoords.y} L ${midX} ${genCoords.y} L ${midX} ${atsCoords.y} L ${atsCoords.x} ${atsCoords.y}`;
+
+                const startX = genCoords.x;
+                const startY = genCoords.y + 24;
+                const targetX = atsCoords.x + 14;
+                const targetY = atsCoords.y - 16;
+                const midY = (startY + targetY) / 2;
+                const midX = (startX + targetX) / 2;
+                const pathData = `M ${startX} ${startY} L ${startX} ${midY} L ${targetX} ${midY} L ${targetX} ${targetY}`;
 
                 return (
                   <g key={link.id}>
-                    {/* Línea discontinua de emergencia */}
-                    <path 
-                      d={pathData} 
-                      fill="none" 
-                      stroke={isDarkTheme ? '#f59e0b' : '#d97706'} 
-                      strokeWidth={isDarkTheme ? '2.5' : '2'} 
+                    <path
+                      d={pathData}
+                      fill="none"
+                      stroke={isDarkTheme ? '#f59e0b' : '#b45309'}
+                      strokeWidth={isDarkTheme ? '2.2' : '1.8'}
                       strokeDasharray="6,4"
                       markerEnd="url(#arrow-amber)"
                     />
-                    {/* Badge de Emergencia */}
-                    <rect 
-                      x={midX - 38} 
-                      y={midY - 8} 
-                      width="76" 
-                      height="16" 
-                      rx="4" 
-                      fill={isDarkTheme ? '#1e1b4b' : '#fef3c7'} 
-                      stroke="#f59e0b" 
-                      strokeWidth="1" 
+                    <rect
+                      x={midX - 38}
+                      y={midY - 8}
+                      width="76"
+                      height="15"
+                      rx="3"
+                      fill={isDarkTheme ? '#1e1b4b' : '#fef3c7'}
+                      stroke="#f59e0b"
+                      strokeWidth="1"
                     />
-                    <text 
-                      x={midX} 
-                      y={midY + 3} 
-                      textAnchor="middle" 
-                      fontSize="7.5" 
-                      fontWeight="black" 
-                      fill="#f59e0b" 
+                    <text
+                      x={midX}
+                      y={midY + 2.5}
+                      textAnchor="middle"
+                      fontSize="7"
+                      fontWeight="bold"
+                      fill={isDarkTheme ? '#f59e0b' : '#92400e'}
                       className="font-mono select-none"
                     >
                       EMERGENCIA (G)
@@ -1155,10 +1812,28 @@ export default function DiagramaUnifilarBlueprint({
               {nodes.map((node) => {
                 const coords = getNodeCoords(node.id);
                 const isSelected = selectedNodeId === node.id;
+                const isExpandedTab =
+                  String(node.tipoElemento || 'TABLERO').toUpperCase() === 'TABLERO' &&
+                  (activeViewMode === 'circuits' || (Array.isArray(propExpandedNodeIds) && propExpandedNodeIds.includes(node.id)));
+                const cabMetrics = isExpandedTab ? getExpandedCabinetMetrics(node) : null;
+                const hasChildren = Array.isArray(node.children) && node.children.length > 0;
+                const nameLines = splitNodeNameLines(node.nombre, 18);
+                const techSub = getNodeTechSubtitle(node);
+
+                const codeFont = isDarkTheme ? 8 : Math.round(9.5 * scaleBoost * 10) / 10;
+                const nameFont = isDarkTheme ? 9.5 : Math.round(11 * scaleBoost * 10) / 10;
+                const subFont = isDarkTheme ? 7.5 : Math.round(9 * scaleBoost * 10) / 10;
+                const lineStep = Math.round(nameFont * 1.18);
+                const labelPlateBg = isDarkTheme ? '#020617' : '#ffffff';
+
+                const maxLineChars = Math.max(...nameLines.map((l) => l.length), techSub ? Math.min(34, techSub.length) * 0.72 : 0, 8);
+                const plateW = Math.round(maxLineChars * (nameFont * 0.6) + 12);
+                const plateH = nameLines.length * lineStep + (techSub ? subFont + 6 : 4);
+                const labelBaseY = cabMetrics ? cabMetrics.boxH - 4 : 34;
 
                 return (
-                  <g 
-                    key={node.id} 
+                  <g
+                    key={node.id}
                     transform={`translate(${coords.x}, ${coords.y})`}
                     data-nodeid={node.id}
                     className="node-element group cursor-grab active:cursor-grabbing"
@@ -1176,48 +1851,137 @@ export default function DiagramaUnifilarBlueprint({
                   >
                     {/* Outline de Selección (Estilo CAD fluorescente) */}
                     {isDarkTheme && isSelected && (
-                      <rect 
-                        x="-34" 
-                        y="-26" 
-                        width="68" 
-                        height="52" 
-                        rx="8" 
-                        fill="none" 
-                        stroke="#f59e0b" 
-                        strokeWidth="2.5" 
-                        strokeDasharray="4,3" 
-                        className="animate-pulse" 
+                      <rect
+                        x={cabMetrics ? -cabMetrics.boxW / 2 - 6 : -34}
+                        y="-26"
+                        width={cabMetrics ? cabMetrics.boxW + 12 : 68}
+                        height={cabMetrics ? cabMetrics.boxH + 16 : 52}
+                        rx="6"
+                        fill="none"
+                        stroke="#f59e0b"
+                        strokeWidth="2.5"
+                        strokeDasharray="4,3"
+                        className="animate-pulse"
                       />
                     )}
 
                     {/* Símbolo de Componente */}
-                    {renderNodeSymbol(node.tipoElemento, !isDarkTheme)}
+                    {renderNodeSymbol(node, !isDarkTheme, isExpandedTab)}
 
-                    {/* Texto del Nombre del Equipo */}
-                    <text 
-                      x="0" 
-                      y="36" 
-                      textAnchor="middle" 
-                      fontSize={!isDarkTheme && nodes.length > 10 ? '10.5' : '9.5'}
-                      fontWeight="black"
-                      fill={isDarkTheme ? (isSelected ? '#f59e0b' : '#cbd5e1') : '#0f172a'}
-                      className="font-sans select-none tracking-wide"
-                    >
-                      {node.nombre.length > 22 ? `${node.nombre.slice(0, 20)}...` : node.nombre}
-                    </text>
-
-                    {/* Identificador (ID) del Equipo */}
-                    <text 
-                      x="0" 
-                      y="-28" 
-                      textAnchor="middle" 
-                      fontSize={!isDarkTheme && nodes.length > 10 ? '8.5' : '8'}
+                    {/* Identificador corto (ID) arriba del símbolo */}
+                    <rect
+                      x={-28}
+                      y={-31 - codeFont}
+                      width="56"
+                      height={codeFont + 4}
+                      rx="2"
+                      fill={labelPlateBg}
+                      opacity={isDarkTheme ? 0.75 : 1}
+                    />
+                    <text
+                      x="0"
+                      y="-30"
+                      textAnchor="middle"
+                      fontSize={codeFont}
                       fontWeight="bold"
-                      fill={isDarkTheme ? '#64748b' : '#0f172a'}
+                      fill={isDarkTheme ? '#94a3b8' : '#0f172a'}
                       className="font-mono select-none"
                     >
                       {getElementCode(node, node.tipoElemento)}
                     </text>
+
+                    {/* Nombre real y subtítulo técnico: a la derecha si tiene hijos saliendo abajo (cero colisión con cable) */}
+                    {!cabMetrics && hasChildren ? (
+                      <g transform="translate(34, -6)">
+                        <rect
+                          x="-4"
+                          y={-nameFont + 1}
+                          width={plateW}
+                          height={plateH + 4}
+                          rx="3"
+                          fill={labelPlateBg}
+                          opacity={isDarkTheme ? 0.85 : 1}
+                        />
+                        <text
+                          x="0"
+                          y="0"
+                          textAnchor="start"
+                          fontSize={nameFont}
+                          fontWeight="bold"
+                          fill={isDarkTheme ? (isSelected ? '#f59e0b' : '#e2e8f0') : '#0f172a'}
+                          className="font-sans select-none"
+                        >
+                          {nameLines.map((ln, li) => (
+                            <tspan key={`nm-${li}`} x="0" dy={li === 0 ? 0 : lineStep}>{ln}</tspan>
+                          ))}
+                        </text>
+                        {techSub && (
+                          <text
+                            x="0"
+                            y={nameLines.length * lineStep + 1}
+                            textAnchor="start"
+                            fontSize={subFont}
+                            fontWeight="bold"
+                            fill={isDarkTheme ? '#38bdf8' : '#334155'}
+                            className="font-mono select-none"
+                          >
+                            {String(techSub).slice(0, 34)}
+                          </text>
+                        )}
+                      </g>
+                    ) : !cabMetrics ? (
+                      <g>
+                        <rect
+                          x={-plateW / 2}
+                          y={labelBaseY - nameFont + 1}
+                          width={plateW}
+                          height={plateH + 4}
+                          rx="3"
+                          fill={labelPlateBg}
+                          opacity={isDarkTheme ? 0.85 : 1}
+                        />
+                        <text
+                          x="0"
+                          y={labelBaseY}
+                          textAnchor="middle"
+                          fontSize={nameFont}
+                          fontWeight="bold"
+                          fill={isDarkTheme ? (isSelected ? '#f59e0b' : '#e2e8f0') : '#0f172a'}
+                          className="font-sans select-none"
+                        >
+                          {nameLines.map((ln, li) => (
+                            <tspan key={`nm-${li}`} x="0" dy={li === 0 ? 0 : lineStep}>{ln}</tspan>
+                          ))}
+                        </text>
+                        {techSub && (
+                          <text
+                            x="0"
+                            y={labelBaseY + nameLines.length * lineStep + 1}
+                            textAnchor="middle"
+                            fontSize={subFont}
+                            fontWeight="bold"
+                            fill={isDarkTheme ? '#38bdf8' : '#334155'}
+                            className="font-mono select-none"
+                          >
+                            {String(techSub).slice(0, 34)}
+                          </text>
+                        )}
+                      </g>
+                    ) : (
+                      techSub && (
+                        <text
+                          x="0"
+                          y={labelBaseY + 2}
+                          textAnchor="middle"
+                          fontSize={subFont}
+                          fontWeight="bold"
+                          fill={isDarkTheme ? '#38bdf8' : '#334155'}
+                          className="font-mono select-none"
+                        >
+                          {String(techSub).slice(0, 34)}
+                        </text>
+                      )
+                    )}
                   </g>
                 );
               })}
@@ -1312,39 +2076,63 @@ export default function DiagramaUnifilarBlueprint({
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               <div className="flex items-center gap-2">
                 <svg width="24" height="24" className="overflow-visible shrink-0">
-                  <rect x="2" y="2" width="20" height="20" fill="none" stroke="black" strokeWidth="1.5" />
-                  <line x1="12" y1="2" x2="12" y2="22" stroke="black" strokeWidth="1" strokeDasharray="1,1" />
+                  <rect x="4" y="2" width="16" height="20" fill="none" stroke="black" strokeWidth="1.5" />
+                  <line x1="4" y1="8" x2="20" y2="8" stroke="black" strokeWidth="1.2" />
+                  <text x="12" y="17" textAnchor="middle" fontSize="6" fontWeight="bold">kWh</text>
                 </svg>
-                <span>Tablero / Panel</span>
+                <span>Medidor (kWh)</span>
               </div>
               <div className="flex items-center gap-2">
                 <svg width="24" height="24" className="overflow-visible shrink-0">
-                  <circle cx="12" cy="7" r="8" fill="none" stroke="black" strokeWidth="1.5" />
-                  <circle cx="12" cy="17" r="8" fill="none" stroke="black" strokeWidth="1.5" />
+                  <circle cx="12" cy="8" r="6" fill="none" stroke="black" strokeWidth="1.5" />
+                  <circle cx="12" cy="16" r="6" fill="none" stroke="black" strokeWidth="1.5" />
                 </svg>
                 <span>Transformador</span>
               </div>
               <div className="flex items-center gap-2">
                 <svg width="24" height="24" className="overflow-visible shrink-0">
-                  <circle cx="12" cy="12" r="10" fill="none" stroke="black" strokeWidth="1.5" />
-                  <text x="12" y="15" textAnchor="middle" fontSize="10" fontWeight="bold">G</text>
+                  <circle cx="12" cy="12" r="9" fill="none" stroke="black" strokeWidth="1.5" />
+                  <text x="12" y="15.5" textAnchor="middle" fontSize="10" fontWeight="bold">G</text>
                 </svg>
                 <span>Generador</span>
               </div>
               <div className="flex items-center gap-2">
                 <svg width="24" height="24" className="overflow-visible shrink-0">
                   <rect x="2" y="5" width="20" height="14" fill="none" stroke="black" strokeWidth="1.5" />
-                  <text x="12" y="15" textAnchor="middle" fontSize="7" fontWeight="bold">ATS</text>
+                  <text x="12" y="14.5" textAnchor="middle" fontSize="6.5" fontWeight="bold">ATS</text>
                 </svg>
-                <span>Transfer (ATS)</span>
+                <span>Transferencia (ATS)</span>
               </div>
               <div className="flex items-center gap-2">
                 <svg width="24" height="24" className="overflow-visible shrink-0">
-                  <circle cx="12" cy="12" r="9" fill="none" stroke="black" strokeWidth="1.5" />
-                  <line x1="9" y1="8" x2="9" y2="16" stroke="black" strokeWidth="1.5" />
-                  <line x1="15" y1="8" x2="15" y2="16" stroke="black" strokeWidth="1.5" />
+                  <rect x="2" y="4" width="20" height="16" fill="none" stroke="black" strokeWidth="1.5" />
+                  <polygon points="2,20 22,20 22,4" fill="black" />
+                </svg>
+                <span>Tablero Eléctrico</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <svg width="24" height="24" className="overflow-visible shrink-0">
+                  <rect x="4" y="3" width="16" height="18" fill="none" stroke="black" strokeWidth="1.5" />
+                  <line x1="7" y1="10" x2="17" y2="10" stroke="black" strokeWidth="2" />
+                  <line x1="7" y1="14" x2="17" y2="14" stroke="black" strokeWidth="2" />
                 </svg>
                 <span>Banco Condens.</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <svg width="24" height="24" className="overflow-visible shrink-0">
+                  <rect x="4" y="2" width="16" height="20" fill="none" stroke="black" strokeWidth="1.5" />
+                  <line x1="4" y1="6" x2="20" y2="6" stroke="black" strokeWidth="1.2" />
+                  <line x1="4" y1="18" x2="20" y2="18" stroke="black" strokeWidth="1.2" />
+                  <text x="12" y="14" textAnchor="middle" fontSize="5.5" fontWeight="bold">MCC</text>
+                </svg>
+                <span>CCM (MCC)</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <svg width="24" height="24" className="overflow-visible shrink-0">
+                  <line x1="12" y1="2" x2="12" y2="22" stroke="black" strokeWidth="1.5" />
+                  <path d="M 12 7 A 5 5 0 0 1 12 17" fill="none" stroke="black" strokeWidth="1.5" />
+                </svg>
+                <span>Breaker</span>
               </div>
               <div className="flex items-center gap-2">
                 <svg width="24" height="24" className="overflow-visible shrink-0">

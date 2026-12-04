@@ -3150,7 +3150,28 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                         type="text"
                         value={dt.nic || ''}
                         onChange={(e) => handleDtChange('nic', e.target.value)}
-                        placeholder="N° Medidor"
+                        placeholder="NIC / Suscriptor"
+                        className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-100 font-mono"
+                      />
+                      <input
+                        type="text"
+                        value={dt.marcaMedidor || dt.marcaModeloMedidor || ''}
+                        onChange={(e) => {
+                          handleDtChange('marcaMedidor', e.target.value);
+                          handleDtChange('marcaModeloMedidor', e.target.value);
+                        }}
+                        placeholder="Marca / Modelo del Medidor"
+                        className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-100"
+                      />
+                      <input
+                        type="text"
+                        value={dt.numeroMedidor || dt.serialMedidor || dt.numeroSerieAno || ''}
+                        onChange={(e) => {
+                          handleDtChange('numeroMedidor', e.target.value);
+                          handleDtChange('serialMedidor', e.target.value);
+                          handleDtChange('numeroSerieAno', e.target.value);
+                        }}
+                        placeholder="Número de Medidor / Serie"
                         className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-100 font-mono"
                       />
                       <input
@@ -3164,7 +3185,8 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                   ) : (
                     <div className="space-y-1 text-xs">
                       <div><strong className="text-slate-400">Distribuidora:</strong> {dt.empresaDistribuidora || 'CORPOELEC'} | <strong className="text-slate-400">TIPO:</strong> {dt.tipo || dt.tipoAcometida || 'Subterránea'}</div>
-                      <div><strong className="text-slate-400">N° Contrato / NIC:</strong> <span className="font-mono text-amber-400 font-bold">{dt.numeroContrato || '—'}</span> | <strong className="text-slate-400">N° Medidor:</strong> <span className="font-mono">{dt.nic || '—'}</span></div>
+                      <div><strong className="text-slate-400">N° Contrato / NIC:</strong> <span className="font-mono text-amber-400 font-bold">{dt.numeroContrato || dt.nic || '—'}</span></div>
+                      <div><strong className="text-slate-400">Marca / Modelo Medidor:</strong> {dt.marcaMedidor || dt.marcaModeloMedidor || '—'} | <strong className="text-slate-400">N° Medidor / Serie:</strong> <span className="font-mono">{dt.numeroMedidor || dt.serialMedidor || dt.numeroSerieAno || dt.nic || '—'}</span></div>
                       <div><strong className="text-slate-400">Poste / Trafo Suministro:</strong> {dt.posteTransformador || '—'}</div>
                     </div>
                   )}

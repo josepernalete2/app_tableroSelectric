@@ -24,6 +24,7 @@
     "@tailwindcss/vite": "^4.3.2",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
+    "docx": "^9.16.2",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "express-rate-limit": "^8.6.2",
