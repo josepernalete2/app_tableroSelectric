@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import CustomCombobox from './CustomCombobox';
 import { 
   X, 
@@ -391,7 +391,13 @@ export default function ModalDiagramaUnifilar({
   const [deleteError, setDeleteError] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [selectedNode, setSelectedNode] = useState(null);
+  const [selectedNodeId, setSelectedNodeId] = useState(null);
+  const selectedNode = useMemo(
+    () => (selectedNodeId ? elementos.find((e) => e.id === selectedNodeId) || null : null),
+    [elementos, selectedNodeId]
+  );
+  const elementosRef = useRef(elementos);
+  elementosRef.current = elementos;
   
   // Estados de edición del nodo seleccionado
   const [editNombre, setEditNombre] = useState('');
@@ -457,45 +463,35 @@ export default function ModalDiagramaUnifilar({
     }
   };
 
-  // Sincronizar formulario cuando cambia el nodo seleccionado
+  // Hidratar formulario únicamente cuando cambia el ID seleccionado (evita cascadas de setState en tiempo real)
   useEffect(() => {
-    if (selectedNode) {
-      setEditNombre(selectedNode.nombre || '');
-      setEditTipo(selectedNode.tipoElemento || 'TABLERO');
-      setEditUbicacion(selectedNode.ubicacion || '');
-      const resolvedParentDisplay = resolveElementParentDisplay(selectedNode, elementos);
-      setEditAlimentadoPor(resolvedParentDisplay || selectedNode.alimentadoPor || '');
-      setEditAlimentadoPorId(selectedNode.alimentadoPorId || selectedNode.datosTecnicos?.alimentadoPorId || null);
+    const curList = elementosRef.current || [];
+    const node = selectedNodeId ? curList.find((e) => e.id === selectedNodeId) || null : null;
+    if (node) {
+      setEditNombre(node.nombre || '');
+      setEditTipo(node.tipoElemento || 'TABLERO');
+      setEditUbicacion(node.ubicacion || '');
+      const resolvedParentDisplay = resolveElementParentDisplay(node, curList);
+      setEditAlimentadoPor(resolvedParentDisplay || node.alimentadoPor || '');
+      setEditAlimentadoPorId(node.alimentadoPorId || node.datosTecnicos?.alimentadoPorId || null);
 
-      const downResolved = resolveElementAlimentaADisplay(selectedNode, elementos);
-      setEditAlimentaA(downResolved.text || selectedNode.datosTecnicos?.alimentaA || selectedNode.alimentaA || '');
+      const downResolved = resolveElementAlimentaADisplay(node, curList);
+      setEditAlimentaA(downResolved.text || node.datosTecnicos?.alimentaA || node.alimentaA || '');
       setEditAlimentaAIds(
         downResolved.ids.length > 0
           ? downResolved.ids
-          : (selectedNode.datosTecnicos?.alimentaAIds || selectedNode.alimentaAIds || [])
+          : (node.datosTecnicos?.alimentaAIds || node.alimentaAIds || [])
       );
-      setEditKva(selectedNode.datosTecnicos?.kva || selectedNode.datosTecnicos?.potenciaKva || '');
-      setEditFases(selectedNode.datosTecnicos?.fases || selectedNode.maxPoles || '');
-      setEditObservaciones(selectedNode.observacionesGenerales || '');
+      setEditKva(node.datosTecnicos?.kva || node.datosTecnicos?.potenciaKva || '');
+      setEditFases(node.datosTecnicos?.fases || node.maxPoles || '');
+      setEditObservaciones(node.observacionesGenerales || '');
     } else {
       setEditAlimentadoPorId(null);
       setEditAlimentaA('');
       setEditAlimentaAIds([]);
       resetEditForm();
     }
-  }, [selectedNode, elementos]);
-
-  // Actualizar la referencia del nodo seleccionado si los elementos cambian (reactividad)
-  useEffect(() => {
-    if (selectedNode) {
-      const updated = elementos.find(el => el.id === selectedNode.id);
-      if (updated && updated !== selectedNode) {
-        setSelectedNode(updated);
-      } else if (!updated) {
-        setSelectedNode(null);
-      }
-    }
-  }, [elementos]);
+  }, [selectedNodeId]);
 
   const resetEditForm = () => {
     setEditNombre('');
@@ -640,7 +636,7 @@ export default function ModalDiagramaUnifilar({
     const res = await addElementoUnifilar(proyectoId, payload);
     if (res && res.success) {
       showToast(`${type} agregado al diagrama correctamente.`, 'success');
-      setSelectedNode(res.elemento);
+      setSelectedNodeId(res.elemento?.id || null);
     } else {
       showToast(res?.error || 'Error al agregar elemento.', 'error');
     }
@@ -741,7 +737,7 @@ export default function ModalDiagramaUnifilar({
       }
 
       const deletedName = selectedNode.nombre;
-      setSelectedNode(null);
+      setSelectedNodeId(null);
       setShowDeleteModal(false);
       setDeletePassword('');
       showToast(`Equipo "${deletedName}" eliminado del diagrama.`, 'info');
@@ -810,7 +806,7 @@ export default function ModalDiagramaUnifilar({
         setConnectionSource(null);
       }
     } else {
-      setSelectedNode(node);
+      setSelectedNodeId(node?.id || null);
       if (isNarrowScreen) {
         setShowRightPanel(true);
       }

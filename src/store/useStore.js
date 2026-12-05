@@ -4139,6 +4139,129 @@ export const useStore = create(
         };
       },
 
+      batchUpdateUnifilarPositions: async (proyectoId, positionsById = {}) => {
+        if (!positionsById || typeof positionsById !== 'object') return { success: true, updatedCount: 0 };
+        const entries = Object.entries(positionsById).filter(
+          ([, pos]) => pos && Number.isFinite(Number(pos.positionX)) && Number.isFinite(Number(pos.positionY))
+        );
+        if (entries.length === 0) return { success: true, updatedCount: 0 };
+
+        const posMap = new Map(
+          entries.map(([id, pos]) => [
+            String(id),
+            { positionX: Number(pos.positionX), positionY: Number(pos.positionY) }
+          ])
+        );
+
+        const nowSaveTs = Date.now();
+        const modifiedById = new Map();
+        let resolvedCompanyId = null;
+
+        const patchElementoPos = (el) => {
+          if (!el?.id) return el;
+          const nextPos = posMap.get(String(el.id));
+          if (!nextPos) return el;
+          const prevDt = typeof el.datosTecnicos === 'string'
+            ? (() => { try { return JSON.parse(el.datosTecnicos); } catch { return {}; } })()
+            : (el.datosTecnicos || {});
+          if (
+            Number(prevDt.positionX) === nextPos.positionX &&
+            Number(prevDt.positionY) === nextPos.positionY
+          ) {
+            return el;
+          }
+          const updatedEl = {
+            ...el,
+            datosTecnicos: {
+              ...prevDt,
+              positionX: nextPos.positionX,
+              positionY: nextPos.positionY
+            },
+            updatedAt: new Date(nowSaveTs).toISOString()
+          };
+          modifiedById.set(String(el.id), updatedEl);
+          return updatedEl;
+        };
+
+        // UN SOLO set() atómico en Zustand para todos los nodos del proyecto
+        set((state) => {
+          const nextRecentlySaved = { ...(state.recentlySavedAt || {}) };
+          posMap.forEach((_, id) => {
+            nextRecentlySaved[id] = nowSaveTs;
+          });
+
+          const updatedCompanies = (state.companies || []).map((c) => {
+            const hasProj = !proyectoId || (c.proyectos || []).some((p) => p.id === proyectoId);
+            if (!hasProj) return c;
+            if (proyectoId && (c.proyectos || []).some((p) => p.id === proyectoId)) {
+              resolvedCompanyId = c.id;
+            }
+            return {
+              ...c,
+              proyectos: (c.proyectos || []).map((p) => {
+                if (proyectoId && p.id !== proyectoId) return p;
+                const list = p.elementosUnifilares || p.tableros || [];
+                const nextList = list.map(patchElementoPos);
+                return {
+                  ...p,
+                  elementosUnifilares: nextList,
+                  ...(p.tableros ? { tableros: nextList } : {})
+                };
+              }),
+              ...(Array.isArray(c.elementosUnifilares)
+                ? { elementosUnifilares: c.elementosUnifilares.map(patchElementoPos) }
+                : {})
+            };
+          });
+
+          const updatedElementosLocales = (state.elementosLocales || []).map(patchElementoPos);
+
+          return {
+            companies: updatedCompanies,
+            elementosLocales: updatedElementosLocales,
+            lastLocalSaveAt: nowSaveTs,
+            recentlySavedAt: nextRecentlySaved
+          };
+        });
+
+        const modifiedList = Array.from(modifiedById.values());
+        if (modifiedList.length === 0) return { success: true, updatedCount: 0 };
+
+        const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+        const { token } = get();
+        if (isOnline && token && token !== 'mock-offline-token') {
+          try {
+            const res = await fetch(`${API_BASE_URL}/api/sync/batch`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+              },
+              body: JSON.stringify({
+                mutations: modifiedList.map((el) => ({
+                  entity: 'ElementoUnifilar',
+                  id: el.id,
+                  operation: 'UPSERT',
+                  data: {
+                    ...el,
+                    empresaId: el.empresaId || resolvedCompanyId || undefined,
+                    proyectoId: el.proyectoId || proyectoId || undefined
+                  }
+                }))
+              })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data?.ok) {
+              console.log(`[ONLINE REALTIME] ✅ ${modifiedList.length} posiciones unifilares persistidas en un solo batch.`);
+            }
+          } catch (err) {
+            console.warn('[ONLINE REALTIME] ⚠️ Error en batchUpdateUnifilarPositions:', err?.message);
+          }
+        }
+
+        return { success: true, updatedCount: modifiedList.length };
+      },
+
       deleteElementoUnifilar: async (proyectoId, elementoId, adminPassword) => {
         const currentUser = get().user;
         if (!currentUser || currentUser.role !== 'ADMIN') {

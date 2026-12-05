@@ -589,7 +589,8 @@ export default function DiagramaUnifilarBlueprint({
   printDensityBoost = null
 }) {
   const containerRef = useRef(null);
-  const { updateElementoUnifilar } = useStore();
+  const updateElementoUnifilar = useStore((s) => s.updateElementoUnifilar);
+  const batchUpdateUnifilarPositions = useStore((s) => s.batchUpdateUnifilarPositions);
   const resolvedProyectoId = proyectoId || elementos?.[0]?.proyectoId || null;
 
   const [zoom, setZoom] = useState(1);
@@ -1003,62 +1004,62 @@ export default function DiagramaUnifilarBlueprint({
       Math.abs(nextPanY - curPan.y) > 1
     ) {
       setAnimateTransform(Boolean(animate));
-      setZoom(nextZoom);
-      setPan({ x: nextPanX, y: nextPanY });
+      setZoom((prev) => (Math.abs(prev - nextZoom) < 0.005 ? prev : nextZoom));
+      setPan((prev) =>
+        Math.abs(prev.x - nextPanX) < 1 && Math.abs(prev.y - nextPanY) < 1
+          ? prev
+          : { x: nextPanX, y: nextPanY }
+      );
     }
   }, [interactive, nodes, getNodeCoords, emergencyLinks, contentBounds, width, height, activeViewMode, propExpandedNodeIds]);
 
   const fitToScreenRef = useRef(handleFitToScreen);
   fitToScreenRef.current = handleFitToScreen;
 
-  // Organizar automáticamente (Auto-Layout jerárquico limpio + Fit to Screen)
+  // Organizar automáticamente (1 solo set() atómico en lote + Fit to Screen)
   const handleAutoOrganize = useCallback(() => {
     if (!interactive || nodes.length === 0) return;
-    setTempNodePositions({});
+    setTempNodePositions((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+    const positionsById = {};
     nodes.forEach((node) => {
       const targetPos = autoLayoutCoords[node.id];
       if (!targetPos) return;
       const curX = node.datosTecnicos?.positionX;
       const curY = node.datosTecnicos?.positionY;
       if (curX !== targetPos.x || curY !== targetPos.y) {
-        updateElementoUnifilar(node.proyectoId, node.id, {
-          datosTecnicos: {
-            ...(node.datosTecnicos || {}),
-            positionX: targetPos.x,
-            positionY: targetPos.y
-          }
-        });
+        positionsById[node.id] = { positionX: targetPos.x, positionY: targetPos.y };
       }
     });
+    if (Object.keys(positionsById).length > 0) {
+      batchUpdateUnifilarPositions(resolvedProyectoId || nodes[0]?.proyectoId, positionsById);
+    }
     requestAnimationFrame(() => {
-      handleFitToScreen(autoLayoutCoords);
+      fitToScreenRef.current?.(autoLayoutCoords, null, true);
     });
-  }, [interactive, nodes, autoLayoutCoords, updateElementoUnifilar, handleFitToScreen]);
+  }, [interactive, nodes, autoLayoutCoords, batchUpdateUnifilarPositions, resolvedProyectoId]);
 
-  // Compactar para plano (empaquetado por ramas a proporción de hoja horizontal)
+  // Compactar para plano (1 solo set() atómico en lote + empaquetado por ramas)
   const handleCompactLayout = useCallback(() => {
     if (!interactive || nodes.length === 0) return;
     const compactCoords = computeCompactLayout(nodes, emergencyLinks);
-    setTempNodePositions({});
+    setTempNodePositions((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+    const positionsById = {};
     nodes.forEach((node) => {
       const targetPos = compactCoords[node.id];
       if (!targetPos) return;
       const curX = node.datosTecnicos?.positionX;
       const curY = node.datosTecnicos?.positionY;
       if (curX !== targetPos.x || curY !== targetPos.y) {
-        updateElementoUnifilar(node.proyectoId, node.id, {
-          datosTecnicos: {
-            ...(node.datosTecnicos || {}),
-            positionX: targetPos.x,
-            positionY: targetPos.y
-          }
-        });
+        positionsById[node.id] = { positionX: targetPos.x, positionY: targetPos.y };
       }
     });
+    if (Object.keys(positionsById).length > 0) {
+      batchUpdateUnifilarPositions(resolvedProyectoId || nodes[0]?.proyectoId, positionsById);
+    }
     requestAnimationFrame(() => {
-      handleFitToScreen(compactCoords);
+      fitToScreenRef.current?.(compactCoords, null, true);
     });
-  }, [interactive, nodes, emergencyLinks, updateElementoUnifilar, handleFitToScreen]);
+  }, [interactive, nodes, emergencyLinks, batchUpdateUnifilarPositions, resolvedProyectoId]);
 
   const hasCustomPositions = useMemo(() => {
     if (Object.keys(tempNodePositions).length > 0) return true;
