@@ -720,6 +720,9 @@ export default function InformeCompiladoView() {
         if (!seen.has(key)) {
           seen.add(key);
           recs.push({
+            prioridad: f.severidad,
+            codigo: f.codigo,
+            equipo: f.equipo,
             area: `${f.equipo} (${f.codigo})`,
             recomendacion: f.recomendacion
           });

@@ -34,16 +34,15 @@ import { calcularCensoCarga } from './calculoCensoCarga';
 import { getCleanImageUrl } from './imageUtils';
 import { API_BASE_URL } from './api';
 
-// Paleta corporativa sobria de ingeniería eléctrica
 const COLORS = {
-  PRIMARY: '0F2942',      // Azul Marino Oscuro
-  ACCENT: 'B45309',       // Ámbar Oscuro
-  SLATE: '475569',        // Slate secundario
-  TEXT: '1E293B',         // Texto principal oscuro
-  MUTED: '64748B',        // Texto secundario
-  BG_ICE: 'F4F6F9',       // Gris hielo (filas alternas y metadatos)
+  PRIMARY: '0F2942',
+  ACCENT: 'B45309',
+  SLATE: '475569',
+  TEXT: '1E293B',
+  MUTED: '64748B',
+  BG_ICE: 'F4F6F9',
   BG_WHITE: 'FFFFFF',
-  BORDER: 'CBD5E1',       // Bordes finos 0.5pt
+  BORDER: 'CBD5E1',
   SEV_HIGH_FG: '991B1B',
   SEV_HIGH_BG: 'FEE2E2',
   SEV_MED_FG: '92400E',
@@ -99,33 +98,47 @@ function getFormalTypeLabel(tipo) {
   return FORMAL_TYPE_LABELS[key] || 'Equipo Auxiliar';
 }
 
-function parseDt(dt) {
-  if (!dt) return {};
-  if (typeof dt === 'string') {
+function parseJsonSafe(raw) {
+  if (!raw) return {};
+  if (typeof raw === 'string') {
     try {
-      const p = JSON.parse(dt);
+      const p = JSON.parse(raw);
       return p && typeof p === 'object' ? p : {};
     } catch {
       return {};
     }
   }
-  return typeof dt === 'object' ? dt : {};
+  return typeof raw === 'object' ? raw : {};
 }
 
 /**
- * Limpia textos crudos, enums internos, repeticiones "N/A N/A N/A" y guiones colgantes.
+ * Aplana 1 nivel de datosTecnicos.datosTecnicos para recuperar campos reales
+ * como tensionNominal o nivelHermeticidad sin bucles recursivos.
  */
+export function flattenDatosTecnicos(rawDt) {
+  const dt = parseJsonSafe(rawDt);
+  const nested = dt.datosTecnicos && typeof dt.datosTecnicos === 'object' ? dt.datosTecnicos : {};
+  const merged = { ...nested };
+  Object.entries(dt).forEach(([k, v]) => {
+    if (k === 'datosTecnicos') return;
+    if (v !== undefined && v !== null && v !== '') {
+      merged[k] = v;
+    } else if (!(k in merged)) {
+      merged[k] = v;
+    }
+  });
+  return merged;
+}
+
 export function cleanTechnicalText(val, fallback = '—') {
   if (val === undefined || val === null) return fallback;
   let s = String(val).trim();
   if (!s) return fallback;
 
-  // Eliminar repeticiones de N/A / NA / null / undefined
   if (/^(?:n\/?a|null|undefined|s\/i|-|—)(?:\s*[•/|,\-]?\s*(?:n\/?a|null|undefined|s\/i|-|—))*$/i.test(s)) {
     return fallback;
   }
 
-  // Reemplazar tokens N/A sueltos dentro de cadenas compuestas
   s = s
     .replace(/\b(?:N\/A|NA)\b/gi, '')
     .replace(/(?:^[\s\-—•/|]+|[\s\-—•/|]+$)/g, '')
@@ -134,7 +147,6 @@ export function cleanTechnicalText(val, fallback = '—') {
 
   if (!s) return fallback;
 
-  // Convertir enums conocidos
   const upper = s.toUpperCase();
   if (ENUM_FORMAL_MAP[upper]) return ENUM_FORMAL_MAP[upper];
 
@@ -143,7 +155,6 @@ export function cleanTechnicalText(val, fallback = '—') {
     s = s.replace(rx, v);
   });
 
-  // Limpiar separadores duplicados tras reemplazos
   s = s
     .replace(/\s*\/\s*$/g, '')
     .replace(/^\s*\/\s*/g, '')
@@ -162,19 +173,21 @@ function hasRealValue(val) {
   return cleanTechnicalText(val, '') !== '';
 }
 
+function hasRealMeasurementVal(val) {
+  const s = cleanTechnicalText(val, '');
+  if (!s) return false;
+  return !/^0+(?:[.,]0+)?(?:\s*[vVaA])?$/.test(s);
+}
+
 function isEmptyObservation(obs) {
   const clean = cleanTechnicalText(obs, '');
   if (!clean) return true;
   return /^(ninguna|ninguno|sin observaciones|sin novedad|no aplica|no posee|sin comentarios)\.?$/i.test(clean);
 }
 
-/**
- * Comparador natural por código de elemento:
- * MED-1, MED-2, ..., MED-10; TRA-1, TRA-2, TRA-3; TAB-1, TAB-2, ..., TAB-24.
- */
 export function compareElementCodeNatural(a, b) {
-  const codeA = getElementCode(a, a?.tipoElemento || 'OTRO') || '';
-  const codeB = getElementCode(b, b?.tipoElemento || 'OTRO') || '';
+  const codeA = typeof a === 'string' ? a : (getElementCode(a, a?.tipoElemento || 'OTRO') || '');
+  const codeB = typeof b === 'string' ? b : (getElementCode(b, b?.tipoElemento || 'OTRO') || '');
 
   const parseParts = (c) => {
     const m = String(c).trim().toUpperCase().match(/^([A-ZÁÉÍÓÚÑ]+)?[\s\-_]*(\d+)?(.*)$/);
@@ -193,16 +206,6 @@ export function compareElementCodeNatural(a, b) {
   if (pa.num !== pb.num) return pa.num - pb.num;
   if (pa.rest !== pb.rest) return pa.rest.localeCompare(pb.rest, 'es');
   return pa.raw.localeCompare(pb.raw, 'es');
-}
-
-function getCircuitFirstPole(c) {
-  if (!c) return Number.MAX_SAFE_INTEGER;
-  if (Array.isArray(c.poles) && c.poles.length > 0) {
-    const nums = c.poles.map((p) => parseInt(p, 10)).filter((n) => !isNaN(n));
-    if (nums.length > 0) return Math.min(...nums);
-  }
-  const pos = parseInt(String(c.posicionPolo || c.polo || '').match(/\d+/)?.[0] || '', 10);
-  return isNaN(pos) ? Number.MAX_SAFE_INTEGER : pos;
 }
 
 function parseTrafoKvaVal(raw) {
@@ -261,24 +264,29 @@ const THIN_BORDERS = {
   insideVertical: { style: BorderStyle.SINGLE, size: 4, color: COLORS.BORDER }
 };
 
-const CELL_MARGIN = { top: 80, bottom: 80, left: 110, right: 110 };
+const COMPACT_MARGIN = { top: 45, bottom: 45, left: 75, right: 75 };
+const STANDARD_MARGIN = { top: 75, bottom: 75, left: 100, right: 100 };
 
 function makeCell(text, {
   bold = false,
   italics = false,
   color = COLORS.TEXT,
   bg = null,
-  size = 18,
+  size = 17,
   align = AlignmentType.LEFT,
   widthPct = null,
   colSpan = 1,
+  rowSpan = 1,
   vAlign = VerticalAlign.CENTER,
+  keepNext = false,
+  margins = STANDARD_MARGIN,
   children = null
 } = {}) {
   const cellChildren = children || [
     new Paragraph({
       alignment: align,
-      spacing: { before: 0, after: 0, line: 240 },
+      keepNext,
+      spacing: { before: 0, after: 0, line: 220 },
       children: [
         new TextRun({
           text: String(text ?? '—'),
@@ -294,11 +302,12 @@ function makeCell(text, {
 
   const cellConfig = {
     children: cellChildren,
-    margins: CELL_MARGIN,
+    margins,
     verticalAlign: vAlign
   };
 
   if (colSpan > 1) cellConfig.columnSpan = colSpan;
+  if (rowSpan > 1) cellConfig.rowSpan = rowSpan;
   if (widthPct !== null) {
     cellConfig.width = { size: widthPct, type: WidthType.PERCENTAGE };
   }
@@ -309,8 +318,13 @@ function makeCell(text, {
   return new TableCell(cellConfig);
 }
 
-function buildDataTable(headers = [], rows = [], colWidthsPct = null) {
+function buildDataTable(headers = [], rows = [], colWidthsPct = null, opts = {}) {
   if (!rows || rows.length === 0) return null;
+  const keepAllNext = Boolean(opts.keepAllNext);
+  const keepLastRowNext = Boolean(opts.keepLastRowNext);
+  const margins = opts.compact ? COMPACT_MARGIN : STANDARD_MARGIN;
+  const headerSize = opts.headerSize || (opts.compact ? 16 : 18);
+  const bodySize = opts.bodySize || (opts.compact ? 15 : 17);
 
   const headerRow = new TableRow({
     tableHeader: true,
@@ -320,13 +334,17 @@ function buildDataTable(headers = [], rows = [], colWidthsPct = null) {
         bold: true,
         color: COLORS.BG_WHITE,
         bg: COLORS.PRIMARY,
-        size: 18,
+        size: headerSize,
+        keepNext: keepAllNext,
+        margins,
         widthPct: colWidthsPct ? colWidthsPct[i] : null
       })
     )
   });
 
   const dataRows = rows.map((row, rIdx) => {
+    const isLast = rIdx === rows.length - 1;
+    const rowKeepNext = keepAllNext && (!isLast || keepLastRowNext);
     const defaultBg = rIdx % 2 === 1 ? COLORS.BG_ICE : COLORS.BG_WHITE;
     return new TableRow({
       cantSplit: true,
@@ -336,15 +354,19 @@ function buildDataTable(headers = [], rows = [], colWidthsPct = null) {
             bold: Boolean(cellVal.bold),
             color: cellVal.color || COLORS.TEXT,
             bg: cellVal.bg || defaultBg,
-            size: cellVal.size || 17,
+            size: cellVal.size || bodySize,
             align: cellVal.align || AlignmentType.LEFT,
+            keepNext: rowKeepNext,
+            margins,
             widthPct: colWidthsPct ? colWidthsPct[cIdx] : null
           });
         }
         return makeCell(cellVal ?? '—', {
           color: COLORS.TEXT,
           bg: defaultBg,
-          size: 17,
+          size: bodySize,
+          keepNext: rowKeepNext,
+          margins,
           widthPct: colWidthsPct ? colWidthsPct[cIdx] : null
         });
       })
@@ -363,7 +385,7 @@ function makeHeading1(text) {
   return new Paragraph({
     heading: HeadingLevel.HEADING_1,
     keepNext: true,
-    spacing: { before: 260, after: 120 },
+    spacing: { before: 240, after: 110 },
     border: {
       bottom: { style: BorderStyle.SINGLE, size: 8, color: COLORS.ACCENT, space: 4 }
     },
@@ -379,11 +401,12 @@ function makeHeading1(text) {
   });
 }
 
-function makeHeading2(text) {
+function makeHeading2(text, opts = {}) {
   return new Paragraph({
     heading: HeadingLevel.HEADING_2,
     keepNext: true,
-    spacing: { before: 200, after: 90 },
+    pageBreakBefore: Boolean(opts.pageBreakBefore),
+    spacing: { before: opts.pageBreakBefore ? 60 : 180, after: 80 },
     children: [
       new TextRun({
         text,
@@ -400,12 +423,12 @@ function makeHeading3(text) {
   return new Paragraph({
     heading: HeadingLevel.HEADING_3,
     keepNext: true,
-    spacing: { before: 150, after: 70 },
+    spacing: { before: 120, after: 60 },
     children: [
       new TextRun({
         text,
         font: FONT_FAMILY,
-        size: 20,
+        size: 19,
         bold: true,
         color: COLORS.ACCENT
       })
@@ -413,10 +436,6 @@ function makeHeading3(text) {
   });
 }
 
-/**
- * Convierte el SVG del Diagrama Unifilar a PNG Ultra-HD (3400px-4200px de ancho, ~350-400 DPI)
- * aplicando escalado tipográfico adaptativo y contraste puro #000000 sobre #FFFFFF.
- */
 async function svgToHighResPngData(svgEl, customViewBox = null) {
   if (!svgEl) return null;
   try {
@@ -482,7 +501,6 @@ async function svgToHighResPngData(svgEl, customViewBox = null) {
       i.src = url;
     });
 
-    // Alta densidad real: 3400px - 4200px de ancho para zoom nítido en Word
     const targetW = Math.min(4200, Math.max(3400, Math.round(vbW * 3)));
     const targetH = Math.max(900, Math.round(targetW * (vbH / Math.max(1, vbW))));
 
@@ -510,10 +528,6 @@ async function svgToHighResPngData(svgEl, customViewBox = null) {
   }
 }
 
-/**
- * Descarga una fotografía (R2, local o data URI) como Uint8Array leyendo sus
- * dimensiones naturales reales sin abortar ante fallos.
- */
 async function fetchImageWithDimensions(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return null;
   try {
@@ -622,7 +636,7 @@ function buildCorporateHeader(companyName, projectName, reportCode) {
           new TableRow({
             children: [
               new TableCell({
-                width: { size: 65, type: WidthType.PERCENTAGE },
+                width: { size: 70, type: WidthType.PERCENTAGE },
                 margins: { top: 20, bottom: 50, left: 0, right: 60 },
                 children: [
                   new Paragraph({
@@ -641,7 +655,7 @@ function buildCorporateHeader(companyName, projectName, reportCode) {
                     spacing: { after: 0 },
                     children: [
                       new TextRun({
-                        text: `${companyName} • ${projectName}`,
+                        text: companyName === projectName ? companyName : `${companyName} • ${projectName}`,
                         font: FONT_FAMILY,
                         size: 15,
                         color: COLORS.SLATE
@@ -651,7 +665,7 @@ function buildCorporateHeader(companyName, projectName, reportCode) {
                 ]
               }),
               new TableCell({
-                width: { size: 35, type: WidthType.PERCENTAGE },
+                width: { size: 30, type: WidthType.PERCENTAGE },
                 margins: { top: 20, bottom: 50, left: 60, right: 0 },
                 children: [
                   new Paragraph({
@@ -701,7 +715,7 @@ function buildCorporateFooter(projectName) {
                     spacing: { after: 0 },
                     children: [
                       new TextRun({
-                        text: `Informe Técnico de Ingeniería Eléctrica — ${projectName}`,
+                        text: `Memoria Técnica de Ingeniería Eléctrica — ${projectName}`,
                         font: FONT_FAMILY,
                         size: 15,
                         color: COLORS.MUTED
@@ -734,7 +748,7 @@ function buildCorporateFooter(projectName) {
   });
 }
 
-function buildSectionBannerRow(title) {
+function buildSectionBannerRow(title, colSpan = 4, keepNext = false) {
   return new TableRow({
     cantSplit: true,
     children: [
@@ -742,29 +756,38 @@ function buildSectionBannerRow(title) {
         bold: true,
         color: COLORS.BG_WHITE,
         bg: COLORS.PRIMARY,
-        size: 17,
-        colSpan: 4
+        size: 16,
+        colSpan,
+        keepNext,
+        margins: COMPACT_MARGIN
       })
     ]
   });
 }
 
-function buildKeyValueBlockTable(sectionTitle, pairs) {
+function buildKeyValueBlockTable(sectionTitle, pairs, opts = {}) {
+  if (!pairs || pairs.length === 0) return null;
+  const keepAllNext = Boolean(opts.keepAllNext);
+  const keepLastNext = Boolean(opts.keepLastNext);
   const rows = [];
   if (sectionTitle) {
-    rows.push(buildSectionBannerRow(sectionTitle));
+    rows.push(buildSectionBannerRow(sectionTitle, 4, keepAllNext));
   }
+  const pairRowsCount = Math.ceil(pairs.length / 2);
   for (let i = 0; i < pairs.length; i += 2) {
+    const rowIdx = Math.floor(i / 2);
+    const isLast = rowIdx === pairRowsCount - 1;
+    const rowKeepNext = keepAllNext && (!isLast || keepLastNext);
     const left = pairs[i];
     const right = pairs[i + 1] || null;
     rows.push(
       new TableRow({
         cantSplit: true,
         children: [
-          makeCell(left[0], { bold: true, color: COLORS.PRIMARY, bg: COLORS.BG_ICE, size: 16, widthPct: 22 }),
-          makeCell(cleanTechnicalText(left[1]), { color: COLORS.TEXT, bg: COLORS.BG_WHITE, size: 16, widthPct: 28 }),
-          makeCell(right ? right[0] : '', { bold: true, color: COLORS.PRIMARY, bg: COLORS.BG_ICE, size: 16, widthPct: 22 }),
-          makeCell(right ? cleanTechnicalText(right[1]) : '', { color: COLORS.TEXT, bg: COLORS.BG_WHITE, size: 16, widthPct: 28 })
+          makeCell(left[0], { bold: true, color: COLORS.PRIMARY, bg: COLORS.BG_ICE, size: 15, widthPct: 22, keepNext: rowKeepNext, margins: COMPACT_MARGIN }),
+          makeCell(cleanTechnicalText(left[1]), { color: COLORS.TEXT, bg: COLORS.BG_WHITE, size: 15, widthPct: 28, keepNext: rowKeepNext, margins: COMPACT_MARGIN }),
+          makeCell(right ? right[0] : '', { bold: true, color: COLORS.PRIMARY, bg: COLORS.BG_ICE, size: 15, widthPct: 22, keepNext: rowKeepNext, margins: COMPACT_MARGIN }),
+          makeCell(right ? cleanTechnicalText(right[1]) : '', { color: COLORS.TEXT, bg: COLORS.BG_WHITE, size: 15, widthPct: 28, keepNext: rowKeepNext, margins: COMPACT_MARGIN })
         ]
       })
     );
@@ -777,16 +800,41 @@ function buildKeyValueBlockTable(sectionTitle, pairs) {
   });
 }
 
+function filterNonEmptyPairs(essentialPairs = [], optionalPairs = []) {
+  const result = [...essentialPairs];
+  optionalPairs.forEach(([label, val]) => {
+    if (hasRealValue(val)) result.push([label, val]);
+  });
+  return result;
+}
+
 function resolveMedidorFields(item, dt) {
-  const marca = cleanTechnicalText(
-    item?.marcaMedidor || dt?.marcaMedidor || item?.marcaModeloMedidor || dt?.marcaModeloMedidor,
-    '—'
+  let marca = cleanTechnicalText(
+    item?.marcaModeloMedidor || dt?.marcaModeloMedidor || item?.marcaMedidor || dt?.marcaMedidor,
+    ''
   );
-  const numero = cleanTechnicalText(
-    item?.numeroMedidor || dt?.numeroMedidor || item?.serialMedidor || dt?.serialMedidor || item?.numeroSerieAno || dt?.numeroSerieAno || item?.serialMedicion || dt?.serialMedicion,
-    '—'
+  let numero = cleanTechnicalText(
+    item?.numeroSerieAno || dt?.numeroSerieAno || item?.serialMedicion || dt?.serialMedicion || item?.numeroMedidor || dt?.numeroMedidor || item?.serialMedidor || dt?.serialMedidor,
+    ''
   );
-  return { marca, numero };
+
+  // Fallback limpio si están vacíos pero item.nombre contiene marca/número (ej. "MEDIDOR ELSTER 547625")
+  if ((!marca || !numero) && item?.nombre) {
+    const cleanName = String(item.nombre).replace(/^MEDIDOR\s+/i, '').trim();
+    const m = cleanName.match(/^([A-ZÁÉÍÓÚÑa-z]+(?:\s+[A-ZÁÉÍÓÚÑa-z]+)?)\s+(\d[\d\-A-Za-z]*)$/);
+    if (m) {
+      if (!marca) marca = m[1].trim();
+      if (!numero) numero = m[2].trim();
+    } else if (!numero) {
+      const numMatch = cleanName.match(/\b(\d{4,})\b/);
+      if (numMatch) numero = numMatch[1];
+    }
+  }
+
+  return {
+    marca: marca || '—',
+    numero: numero || '—'
+  };
 }
 
 function formatCircuitLoadLabel(c) {
@@ -794,23 +842,155 @@ function formatCircuitLoadLabel(c) {
   const list = Array.isArray(c.elementosConectados) && c.elementosConectados.length > 0
     ? c.elementosConectados
     : (Array.isArray(c.destinos) ? c.destinos : []);
+  let baseName = '';
   if (list.length > 0) {
     const names = list
       .map((d) => cleanTechnicalText(d?.nombre || d?.codigo || d?.equipo || d?.descripcion, ''))
       .filter(Boolean);
-    if (names.length > 0) return names.join(' + ');
+    if (names.length > 0) baseName = names.join(' + ');
   }
-  return cleanTechnicalText(c.equipo || c.descripcion, 'RESERVA');
+  if (!baseName) {
+    baseName = cleanTechnicalText(c.equipo || c.descripcion, 'RESERVA');
+  }
+  const desc = cleanTechnicalText(c.ficha?.descripcion, '');
+  const watts = parseFloat(c.ficha?.potenciaWatts || c.potenciaWatts || 0);
+  const extraParts = [];
+  if (desc && !baseName.toUpperCase().includes(desc.toUpperCase())) extraParts.push(desc);
+  if (watts > 0) extraParts.push(`(${watts} W)`);
+  return extraParts.length > 0 ? `${baseName} — ${extraParts.join(' ')}` : baseName;
 }
 
-function appendPhotoBlock(children, photoObj, name, figCounterRef) {
+function buildMedicionesRealTable(medicionesObj, keepNext = false) {
+  if (!medicionesObj || typeof medicionesObj !== 'object') return null;
+  const v = medicionesObj.voltajes || medicionesObj;
+  const c = medicionesObj.corrientes || medicionesObj;
+
+  const vPairs = [
+    ['V L1-N (Va)', v.vL1N ?? v.vl1n ?? v.va],
+    ['V L2-N (Vb)', v.vL2N ?? v.vl2n ?? v.vb],
+    ['V L3-N (Vc)', v.vL3N ?? v.vl3n ?? v.vc],
+    ['V L1-L2 (Vab)', v.vL1L2 ?? v.vl1l2 ?? v.vab],
+    ['V L1-L3 (Vca)', v.vL1L3 ?? v.vl1l3 ?? v.vca],
+    ['V L2-L3 (Vbc)', v.vL2L3 ?? v.vl2l3 ?? v.vbc],
+    ['I L1 (IA)', c.iL1 ?? c.il1 ?? c.ia],
+    ['I L2 (IB)', c.iL2 ?? c.il2 ?? c.ib],
+    ['I L3 (IC)', c.iL3 ?? c.il3 ?? c.ic],
+    ['I Neutro (IN)', c.iN ?? c.in],
+    ['I Tierra (I PE)', c.iPe ?? c.ipe ?? c.it]
+  ].filter(([, val]) => hasRealMeasurementVal(val));
+
+  if (vPairs.length === 0) return null;
+  return buildKeyValueBlockTable('MEDICIONES ELÉCTRICAS REGISTRADAS', vPairs, {
+    keepAllNext: keepNext,
+    keepLastNext: keepNext
+  });
+}
+
+function buildSymmetricCircuitTable(item, dt) {
+  const rawCircuits = Array.isArray(item?.circuits) ? item.circuits : (Array.isArray(dt?.circuits) ? dt.circuits : []);
+  const maxPoles = Math.max(2, parseInt(dt.maxPoles || item.maxPoles || 24, 10) || 24);
+  const rowsCount = Math.ceil(maxPoles / 2);
+
+  const circuitByPole = new Map();
+  rawCircuits.forEach((c) => {
+    if (!c) return;
+    const polesArr = Array.isArray(c.poles) && c.poles.length > 0
+      ? c.poles.map((p) => parseInt(p, 10)).filter((n) => !isNaN(n) && n > 0).sort((a, b) => a - b)
+      : (() => {
+          const single = parseInt(String(c.posicionPolo || c.polo || '').match(/\d+/)?.[0] || '', 10);
+          return !isNaN(single) && single > 0 ? [single] : [];
+        })();
+
+    if (polesArr.length === 0) return;
+    const firstPole = polesArr[0];
+    polesArr.forEach((p) => {
+      circuitByPole.set(p, { circuit: c, span: polesArr.length, isStart: p === firstPole });
+    });
+  });
+
+  const colWidths = [17, 7, 6, 5, 7, 5, 5, 7, 5, 6, 7, 17];
+  const headers = ['EQUIPO ALIMENTADO', 'MARCA', 'TIPO', 'AMP.', 'COND.', 'POLO', 'POLO', 'COND.', 'AMP.', 'TIPO', 'MARCA', 'EQUIPO ALIMENTADO'];
+
+  const headerRow = new TableRow({
+    tableHeader: true,
+    cantSplit: true,
+    children: headers.map((h, i) =>
+      makeCell(h, {
+        bold: true,
+        color: COLORS.BG_WHITE,
+        bg: COLORS.PRIMARY,
+        size: 13,
+        align: i === 5 || i === 6 ? AlignmentType.CENTER : AlignmentType.LEFT,
+        margins: { top: 35, bottom: 35, left: 40, right: 40 },
+        widthPct: colWidths[i]
+      })
+    )
+  });
+
+  const bodyRows = [];
+  for (let r = 0; r < rowsCount; r++) {
+    const leftPole = r * 2 + 1;
+    const rightPole = r * 2 + 2;
+    const leftEntry = circuitByPole.get(leftPole);
+    const rightEntry = rightPole <= maxPoles ? circuitByPole.get(rightPole) : null;
+    const rowBg = r % 2 === 1 ? COLORS.BG_ICE : COLORS.BG_WHITE;
+
+    const cells = [];
+
+    if (leftEntry && !leftEntry.isStart) {
+      cells.push(makeCell(String(leftPole), { bold: true, align: AlignmentType.CENTER, bg: COLORS.BG_ICE, size: 14, margins: { top: 30, bottom: 30, left: 35, right: 35 }, widthPct: colWidths[5] }));
+    } else {
+      const c = leftEntry?.circuit || null;
+      const span = leftEntry?.span || 1;
+      const load = c ? formatCircuitLoadLabel(c) : 'DISPONIBLE';
+      const isFree = load === 'RESERVA' || load === 'DISPONIBLE';
+      const fg = isFree ? COLORS.MUTED : COLORS.TEXT;
+      cells.push(makeCell(load, { color: fg, italics: isFree, bg: rowBg, size: 14, rowSpan: span, margins: { top: 30, bottom: 30, left: 40, right: 40 }, widthPct: colWidths[0] }));
+      cells.push(makeCell(cleanVal(c?.breaker?.marca), { color: fg, bg: rowBg, size: 13, rowSpan: span, margins: { top: 30, bottom: 30, left: 30, right: 30 }, widthPct: colWidths[1] }));
+      cells.push(makeCell(cleanVal(c?.breaker?.tipo), { color: fg, bg: rowBg, size: 13, rowSpan: span, margins: { top: 30, bottom: 30, left: 30, right: 30 }, widthPct: colWidths[2] }));
+      cells.push(makeCell(c?.breaker?.amp ? `${c.breaker.amp}A` : '—', { bold: Boolean(c?.breaker?.amp), color: fg, align: AlignmentType.CENTER, bg: rowBg, size: 14, rowSpan: span, margins: { top: 30, bottom: 30, left: 30, right: 30 }, widthPct: colWidths[3] }));
+      cells.push(makeCell(cleanVal(c?.conductor || c?.calibre), { color: fg, bg: rowBg, size: 13, rowSpan: span, margins: { top: 30, bottom: 30, left: 30, right: 30 }, widthPct: colWidths[4] }));
+      cells.push(makeCell(String(leftPole), { bold: true, color: COLORS.PRIMARY, align: AlignmentType.CENTER, bg: COLORS.BG_ICE, size: 14, margins: { top: 30, bottom: 30, left: 30, right: 30 }, widthPct: colWidths[5] }));
+    }
+
+    if (rightPole > maxPoles) {
+      cells.push(makeCell('—', { align: AlignmentType.CENTER, bg: COLORS.BG_ICE, size: 14, margins: { top: 30, bottom: 30, left: 30, right: 30 }, widthPct: colWidths[6] }));
+      cells.push(makeCell('', { bg: rowBg, size: 13, colSpan: 5, margins: { top: 30, bottom: 30, left: 30, right: 30 }, widthPct: 42 }));
+    } else if (rightEntry && !rightEntry.isStart) {
+      cells.push(makeCell(String(rightPole), { bold: true, align: AlignmentType.CENTER, bg: COLORS.BG_ICE, size: 14, margins: { top: 30, bottom: 30, left: 30, right: 30 }, widthPct: colWidths[6] }));
+    } else {
+      const c = rightEntry?.circuit || null;
+      const span = rightEntry?.span || 1;
+      const load = c ? formatCircuitLoadLabel(c) : 'DISPONIBLE';
+      const isFree = load === 'RESERVA' || load === 'DISPONIBLE';
+      const fg = isFree ? COLORS.MUTED : COLORS.TEXT;
+      cells.push(makeCell(String(rightPole), { bold: true, color: COLORS.PRIMARY, align: AlignmentType.CENTER, bg: COLORS.BG_ICE, size: 14, margins: { top: 30, bottom: 30, left: 30, right: 30 }, widthPct: colWidths[6] }));
+      cells.push(makeCell(cleanVal(c?.conductor || c?.calibre), { color: fg, bg: rowBg, size: 13, rowSpan: span, margins: { top: 30, bottom: 30, left: 30, right: 30 }, widthPct: colWidths[7] }));
+      cells.push(makeCell(c?.breaker?.amp ? `${c.breaker.amp}A` : '—', { bold: Boolean(c?.breaker?.amp), color: fg, align: AlignmentType.CENTER, bg: rowBg, size: 14, rowSpan: span, margins: { top: 30, bottom: 30, left: 30, right: 30 }, widthPct: colWidths[8] }));
+      cells.push(makeCell(cleanVal(c?.breaker?.tipo), { color: fg, bg: rowBg, size: 13, rowSpan: span, margins: { top: 30, bottom: 30, left: 30, right: 30 }, widthPct: colWidths[9] }));
+      cells.push(makeCell(cleanVal(c?.breaker?.marca), { color: fg, bg: rowBg, size: 13, rowSpan: span, margins: { top: 30, bottom: 30, left: 30, right: 30 }, widthPct: colWidths[10] }));
+      cells.push(makeCell(load, { color: fg, italics: isFree, bg: rowBg, size: 14, rowSpan: span, margins: { top: 30, bottom: 30, left: 40, right: 40 }, widthPct: colWidths[11] }));
+    }
+
+    bodyRows.push(new TableRow({ cantSplit: true, children: cells }));
+  }
+
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    layout: TableLayoutType.FIXED,
+    borders: THIN_BORDERS,
+    rows: [headerRow, ...bodyRows]
+  });
+}
+
+function appendPhotoBlock(children, photoObj, name, figCounterRef, maxH = 200) {
   if (!photoObj) return;
-  const dims = fitDimensions(photoObj.width, photoObj.height, 340, 240);
+  const dims = fitDimensions(photoObj.width, photoObj.height, 300, maxH);
   children.push(
     new Paragraph({
       alignment: AlignmentType.CENTER,
       keepNext: true,
-      spacing: { before: 140, after: 40 },
+      spacing: { before: 80, after: 30 },
       children: [
         new ImageRun({
           data: photoObj.data,
@@ -823,12 +1003,12 @@ function appendPhotoBlock(children, photoObj, name, figCounterRef) {
   children.push(
     new Paragraph({
       alignment: AlignmentType.CENTER,
-      spacing: { after: 180 },
+      spacing: { after: 140 },
       children: [
         new TextRun({
           text: `Figura A.${figCounterRef.value} — ${name}`,
           font: FONT_FAMILY,
-          size: 16,
+          size: 15,
           italics: true,
           color: COLORS.SLATE
         })
@@ -838,8 +1018,10 @@ function appendPhotoBlock(children, photoObj, name, figCounterRef) {
   figCounterRef.value += 1;
 }
 
+const MAJOR_PAGE_TYPES = new Set(['TABLERO', 'TRANSFORMADOR', 'GENERADOR', 'TRANSFER', 'CCM', 'BANCO_CONDENSADOR']);
+
 function buildPlanillaAnexoItem(children, item, idx, todosElementosJerarquia, photoObj, figCounterRef) {
-  const dt = parseDt(item?.datosTecnicos);
+  const dt = flattenDatosTecnicos(item?.datosTecnicos);
   const tipo = String(item?.tipoElemento || 'OTRO').toUpperCase();
   const code = getElementCode(item, tipo);
   const name = cleanElementName(item?.nombre, item?.id, item?.codigo);
@@ -850,17 +1032,13 @@ function buildPlanillaAnexoItem(children, item, idx, todosElementosJerarquia, ph
     resolveElementAlimentaADisplay(item, todosElementosJerarquia)?.text || item?.alimentaA || dt?.alimentaA || dt?.cargasAlimentadas
   );
   const obsRaw = item?.observacionesGenerales || item?.observaciones || dt?.observacionTransferencia || dt?.observacionesGenerales || dt?.observaciones;
-  const obs = isEmptyObservation(obsRaw) ? 'Sin observaciones registradas.' : cleanTechnicalText(obsRaw, 'Sin observaciones registradas.');
+  const obs = isEmptyObservation(obsRaw) ? '—' : cleanTechnicalText(obsRaw, '—');
 
-  // Salto de página inteligente antes de cada Tablero Eléctrico (excepto el primero) para mantener planillas limpias
-  if (idx > 0 && tipo === 'TABLERO') {
-    children.push(new Paragraph({ children: [new PageBreak()] }));
-  }
+  const isMajor = MAJOR_PAGE_TYPES.has(tipo);
+  const isCompactProtected = !isMajor;
 
-  // Título limpio de Planilla (sin código interno confuso cuando es Tablero)
-  children.push(makeHeading2(`A.${idx + 1} ${name} (${tipoLabel})`));
-
-  // Banda de Encabezado de Planilla
+  // Encabezado único sobrio + 1 sola fila fina de metadatos
+  children.push(makeHeading2(`A.${idx + 1} ${name} — ${tipoLabel}`, { pageBreakBefore: isMajor && idx > 0 }));
   children.push(
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
@@ -870,9 +1048,9 @@ function buildPlanillaAnexoItem(children, item, idx, todosElementosJerarquia, ph
         new TableRow({
           cantSplit: true,
           children: [
-            makeCell(`PLANILLA TÉCNICA: ${name}`, { bold: true, color: COLORS.BG_WHITE, bg: COLORS.PRIMARY, size: 17, widthPct: 52 }),
-            makeCell(`Ref. Interna: ${code}`, { bold: true, color: COLORS.PRIMARY, bg: COLORS.BG_ICE, size: 16, widthPct: 22 }),
-            makeCell(`Ubicación: ${ubic}`, { color: COLORS.TEXT, bg: COLORS.BG_ICE, size: 16, widthPct: 26 })
+            makeCell(`Ref. Interna: ${code}`, { bold: true, color: COLORS.PRIMARY, bg: COLORS.BG_ICE, size: 15, widthPct: 22, keepNext: true, margins: COMPACT_MARGIN }),
+            makeCell(`Ubicación: ${ubic}`, { color: COLORS.TEXT, bg: COLORS.BG_ICE, size: 15, widthPct: 39, keepNext: true, margins: COMPACT_MARGIN }),
+            makeCell(`Alimentado Por: ${parent}`, { color: COLORS.TEXT, bg: COLORS.BG_ICE, size: 15, widthPct: 39, keepNext: true, margins: COMPACT_MARGIN })
           ]
         })
       ]
@@ -881,226 +1059,407 @@ function buildPlanillaAnexoItem(children, item, idx, todosElementosJerarquia, ph
 
   if (tipo === 'TABLERO') {
     const est = calcularPotenciaEstimadaTablero(item);
-    const potText = est?.kva !== null ? `${est.texto} (${est.metodoLabel})` : 'Sin medición';
+    const potText = est?.kva !== null ? `${est.texto} (${est.metodoLabel})` : null;
     const bp = item.breakerPrincipal || dt.breakerPrincipal || {};
-    const poseeBp = bp.amp || bp.marca || dt.interruptorPrincipal ? 'Sí' : (bp.tiene === false ? 'No' : '—');
-    const spt = dt.puestaTierra || item.puestaTierra || {};
+    const hasBp = hasRealValue(bp.amp) || hasRealValue(bp.marca) || hasRealValue(bp.tipo);
 
-    children.push(
-      buildKeyValueBlockTable('BLOQUE 1 — FICHA TÉCNICA Y ALIMENTACIÓN', [
-        ['Uso Eléctrico', dt.usoElectrico || dt.uso || item.uso],
-        ['Capacidad / Fases', [dt.capacidadBarraje || dt.amperajeNominal, dt.fases || dt.sistemaFases].filter(hasRealValue).join(' • ') || '—'],
-        ['Cantidad de Polos', dt.maxPoles || item.maxPoles],
-        ['Montaje', dt.montaje || dt.tipoMontaje],
-        ['Hermeticidad (NEMA/IP)', dt.hermeticidad || dt.gradoNema || dt.nema],
-        ['Tensión Nominal', dt.voltajeAcometida || dt.tensionNominal || item.tensionNominal],
-        ['Alimentado Por', parent],
-        ['Alimenta A', alimenta],
-        ['Estado General', dt.estado || item.estado || 'Operativo'],
-        ['Potencia Medida / Reg.', potText]
-      ])
+    const barras = item.barrasPrincipales || dt.barrasPrincipales || {};
+    const volt = item.voltaje || dt.voltaje || {};
+    const hasRealBarras = [barras.ia, barras.ib, barras.ic].some(hasRealMeasurementVal);
+    const hasRealVolts = [volt.va, volt.vb, volt.vc, volt.vab, volt.vbc, volt.vca].some(hasRealMeasurementVal);
+
+    const nl = item.neutroLlegada || dt.neutroLlegada || {};
+    const spt = item.puestaTierra || dt.puestaTierra || {};
+    const maxPoles = parseInt(dt.maxPoles || item.maxPoles || 24, 10) || 24;
+
+    const tensionVal = dt.tensionNominal || dt.voltajeAcometida || dt.tensionActual || dt.tension || item.tension;
+    const capVal = dt.capacidadPolos || item.capacidadPolos || (dt.fases ? `${dt.fases} Fases` : '');
+    const usoVal = dt.usoElectrico || dt.funcionPrincipal || dt.uso || item.uso;
+    const hermVal = dt.nivelHermeticidad || item.nivelHermeticidad || dt.nemaIp || dt.hermeticidad;
+    const montajeVal = dt.montaje || dt.tipo;
+    const acometidaVal = dt.acometida || dt.calibreAcometida || dt.conductorAcometida;
+
+    const pairs = filterNonEmptyPairs(
+      [
+        ['Tensión Nominal', tensionVal],
+        ['Capacidad / Sistema', capVal],
+        ['Cantidad de Polos', maxPoles],
+        ['Uso Eléctrico', usoVal],
+        ['Montaje', montajeVal],
+        ['Hermeticidad (NEMA/IP)', hermVal]
+      ],
+      [
+        ['Acometida / Calibre', acometidaVal],
+        ['Alimenta A', alimenta !== '—' ? alimenta : ''],
+        ['Potencia Medida', potText],
+        ...(!hasBp ? [['Interruptor Principal', 'No posee / Sin interruptor principal']] : [])
+      ]
     );
 
-    children.push(
-      buildKeyValueBlockTable('BLOQUE 2 — INTERRUPTOR PRINCIPAL Y PROTECCIONES', [
-        ['Interruptor Principal', poseeBp],
-        ['Marca Interruptor', bp.marca],
-        ['Tipo Protección', bp.tipo],
-        ['Amperaje (A)', bp.amp || dt.amperajePrincipal],
-        ['Polos Interruptor', bp.polos],
-        ['Calibre Acometida', dt.calibreAcometida || dt.conductorAcometida || dt.acometidaCalibre]
-      ])
-    );
+    children.push(buildKeyValueBlockTable('FICHA TÉCNICA Y ALIMENTACIÓN', pairs));
 
-    // Bloque 3 — Mediciones Eléctricas y SPT
-    const voltObj = (typeof dt.voltaje === 'object' && dt.voltaje) || dt.mediciones?.voltajes || {};
-    const barrasObj = item.barrasPrincipales || dt.barrasPrincipales || dt.mediciones?.corrientes || {};
-    const hasMediciones = [
-      voltObj.vab, voltObj.vbc, voltObj.vca, voltObj.va, voltObj.vb, voltObj.vc,
-      barrasObj.ia, barrasObj.ib, barrasObj.ic, barrasObj.in
-    ].some(hasRealValue);
-
-    if (hasMediciones) {
+    // Mostrar matriz de Barras / Breaker / Voltajes únicamente si hay Breaker o mediciones reales no-cero
+    if (hasBp || hasRealBarras || hasRealVolts) {
       children.push(
-        buildKeyValueBlockTable('BLOQUE 3 — PARÁMETROS ELÉCTRICOS MEDIDOS Y PUESTA A TIERRA (SPT)', [
-          ['Voltajes L-L (Vab/Vbc/Vca)', [voltObj.vab, voltObj.vbc, voltObj.vca].map((v) => cleanVal(v)).join(' / ')],
-          ['Voltajes L-N (Va/Vb/Vc)', [voltObj.va, voltObj.vb, voltObj.vc].map((v) => cleanVal(v)).join(' / ')],
-          ['Corrientes (IA / IB / IC)', [barrasObj.ia, barrasObj.ib, barrasObj.ic].map((v) => cleanVal(v)).join(' / ')],
-          ['Corriente Neutro (IN)', barrasObj.in],
-          ['Calibre Tierra (SPT)', spt.calibre],
-          ['Barra Tierra / Neutro', [spt.barraTierra, spt.barraNeutro].filter(hasRealValue).join(' • ') || '—'],
-          ['Observación SPT', spt.observaciones]
-        ])
-      );
-    } else {
-      children.push(
-        buildKeyValueBlockTable('BLOQUE 3 — PARÁMETROS ELÉCTRICOS MEDIDOS Y PUESTA A TIERRA (SPT)', [
-          ['Mediciones Operativas', 'Sin mediciones operativas registradas'],
-          ['Calibre Tierra (SPT)', spt.calibre],
-          ['Barra Tierra / Neutro', [spt.barraTierra, spt.barraNeutro].filter(hasRealValue).join(' • ') || '—'],
-          ['Observación SPT', spt.observaciones]
-        ])
-      );
-    }
-
-    // Bloque 4 — Cuadro de Circuitos Completo ordenado por polo
-    const rawCircuits = Array.isArray(item?.circuits) ? item.circuits : (Array.isArray(dt?.circuits) ? dt.circuits : []);
-    if (rawCircuits.length > 0) {
-      const sortedCircuits = [...rawCircuits].sort((ca, cb) => getCircuitFirstPole(ca) - getCircuitFirstPole(cb));
-      children.push(makeHeading3(`Cuadro de Circuitos — ${name}`));
-      const cktTable = buildDataTable(
-        ['Polos', 'Equipo / Carga Alimentada', 'Breaker (A / Tipo / Marca)', 'Calibre / Conductor', 'Estado'],
-        sortedCircuits.map((c) => {
-          const polosTxt = Array.isArray(c.poles) && c.poles.length > 0 ? c.poles.join(', ') : cleanVal(c.posicionPolo || c.polo);
-          const cargaTxt = formatCircuitLoadLabel(c);
-          const brkTxt = cleanTechnicalText([c.breaker?.amp ? `${c.breaker.amp}A` : '', c.breaker?.tipo, c.breaker?.marca].filter(Boolean).join(' '));
-          const estadoTxt = cargaTxt === 'RESERVA' ? 'RESERVA' : cleanTechnicalText(c.estado, 'ACTIVO');
-          return [polosTxt, cargaTxt, brkTxt, cleanTechnicalText(c.conductor || c.calibre), estadoTxt];
-        }),
-        [10, 38, 22, 17, 13]
-      );
-      if (cktTable) children.push(cktTable);
-    }
-  } else if (tipo === 'TRANSFORMADOR') {
-    const spt = dt.spt || {};
-    const prot = dt.protecciones || {};
-    children.push(
-      buildKeyValueBlockTable('FICHA TÉCNICA COMPLETA DEL TRANSFORMADOR', [
-        ['Tipo / Configuración', dt.configuracion || dt.arregloBanco || (String(dt.kva || dt.potenciaKva || '').includes('x') ? `Banco (${dt.kva || dt.potenciaKva})` : 'Unidad')],
-        ['Potencia Nominal (kVA)', dt.kva || dt.capacidadKva || dt.potenciaKva || dt.potencia],
-        ['Grupo / Conexión', dt.tipoConexion || dt.conexion],
-        ['Tensión Primaria', dt.voltajePrimario || dt.tensionPrimaria],
-        ['Tensión Secundaria', dt.voltajeSecundario || dt.tensionSecundaria],
-        ['Marca / Fabricante', dt.marca || dt.fabricante],
-        ['Serial / Placa', dt.serial || dt.numeroSerie],
-        ['Enfriamiento / Aislante', dt.tipo || dt.sistemaEnfriamiento || dt.tipoRefrigeracion],
-        ['Montaje', dt.montaje || dt.tipoMontaje],
-        ['Impedancia (%Z)', dt.impedancia || dt.zPorcentaje],
-        ['Protecciones Prim./Sec.', [prot.cortacorrientes || dt.cortacorrientes, prot.fusible || dt.fusible, prot.pararrayos || dt.pararrayos, prot.copas || dt.copasTerminales].filter(hasRealValue).join(' • ') || '—'],
-        ['Puesta a Tierra (SPT)', [spt.conductorCalibre, spt.electrodoCantidad ? `${spt.electrodoCantidad} electrodos` : '', spt.conexionSoldadura].filter(hasRealValue).join(' • ') || '—'],
-        ['Alimentado Por', parent],
-        ['Alimenta A', alimenta]
-      ])
-    );
-  } else if (tipo === 'PUNTO_SUMINISTRO' || tipo === 'PUNTO_MEDICION') {
-    const { marca, numero } = resolveMedidorFields(item, dt);
-    children.push(
-      buildKeyValueBlockTable('FICHA TÉCNICA UNIFICADA DE SUMINISTRO Y MEDICIÓN', [
-        ['Código de Referencia', code],
-        ['Nombre / Identificación', name],
-        ['Empresa Distribuidora', item.empresaDistribuidora || dt.empresaDistribuidora],
-        ['N° Contrato / NIC', item.numeroContrato || dt.numeroContrato || item.nic || dt.nic],
-        ['Marca / Modelo Medidor', marca],
-        ['Número de Medidor / Serie', numero],
-        ['Año de Fabricación', item.anoFabricacion || dt.anoFabricacion],
-        ['Tensión de Servicio', item.nivelTensionContrato || dt.nivelTensionContrato || item.nivelTension || dt.nivelTension || item.tensionNominal || dt.tensionNominal],
-        ['Fases / Hilos', item.fases || dt.fases || dt.sistemaFases],
-        ['Carga Contratada', item.potenciaContratada || dt.potenciaContratada || item.capacidadContratadaKva || dt.capacidadContratadaKva || item.cargaContratadaKva || dt.cargaContratadaKva],
-        ['Alimentado Por', parent],
-        ['Estado / Tipo Medición', item.tipoMedicion || dt.tipoMedicion || item.estado || 'Operativo']
-      ])
-    );
-  } else if (tipo === 'TRANSFER') {
-    children.push(
-      buildKeyValueBlockTable('FICHA TÉCNICA DE UNIDAD DE TRANSFERENCIA (ATS / MTS)', [
-        ['Tipo de Transferencia', dt.tipoTransferencia || dt.tipoTransferenciaOperativa || dt.modoOperativo],
-        ['Marca / Modelo / Control.', [dt.marca, dt.modelo || dt.controladorAts].filter(hasRealValue).join(' • ') || '—'],
-        ['Capacidad (A)', dt.capacidadAmperios || dt.amperajeNominal || dt.amperaje || dt.capacidadNominal],
-        ['Polos', dt.polos],
-        ['Tensión Nominal', dt.tensionNominal],
-        ['Frecuencia', dt.frecuencia || '60 Hz'],
-        ['Tipo de Transición', dt.tipoTransicion || dt.transicion],
-        ['Estado de Operatividad', dt.estado || item.estado || 'Operativo'],
-        ['Fuente Normal', dt.fuenteNormal || parent],
-        ['Fuente Emergencia', dt.fuenteEmergencia],
-        ['Cargas / Equipos Alimenta', alimenta],
-        ['Puesta a Tierra (SPT)', dt.tierraConductor || dt.tierra]
-      ])
-    );
-  } else if (tipo === 'GENERADOR') {
-    children.push(
-      buildKeyValueBlockTable('FICHA TÉCNICA DE GRUPO ELECTRÓGENO', [
-        ['Marca / Modelo', [dt.marca, dt.modelo].filter(hasRealValue).join(' • ') || '—'],
-        ['Potencia Prime / Standby', [dt.kva || dt.potenciaKva, dt.kw || dt.potenciaKw].filter(hasRealValue).join(' / ') || '—'],
-        ['Tensión de Generación', dt.voltajeGeneracion || dt.voltaje],
-        ['Fases / Frecuencia', [dt.fases, dt.frecuencia || '60 Hz'].filter(hasRealValue).join(' • ')],
-        ['Combustible', dt.combustible || dt.tipoCombustible],
-        ['Capacidad de Tanque', dt.capacidadTanque || dt.tanqueLitros],
-        ['Interruptor Principal', [dt.interruptorMarca, dt.interruptorAmp || dt.interruptorPrincipalAmp || dt.amperaje].filter(hasRealValue).join(' ') || '—'],
-        ['Alimenta A', alimenta],
-        ['Estado General', dt.estado || item.estado || 'Operativo'],
-        ['Ubicación', ubic]
-      ])
-    );
-  } else {
-    // CCM, BANCO_CONDENSADOR, SUBESTACION, INSPECCIONES, OTRO
-    const params = item.parametrosElectricos || {};
-    const pairs = [
-      ['Categoría / Tipo', tipoLabel],
-      ['Ubicación', ubic],
-      ['Nivel de Tensión', item.nivelTension || dt.nivelTension || params.tensionPrincipal?.medido || params.tensionNominal || dt.tensionNominal || item.tensionOperativa],
-      ['Alimentado Por', parent]
-    ];
-    if (tipo === 'CCM') {
-      pairs.push(['Fabricante / NEMA', [item.fabricanteMarca, item.gradoNemaIp].filter(hasRealValue).join(' • ') || '—']);
-      pairs.push(['Capacidad Bus Principal', params.busPrincipal?.medido || params.busPrincipal?.nominal || item.capacidadBarraAmperios]);
-    } else if (tipo === 'BANCO_CONDENSADOR') {
-      pairs.push(['Capacidad Reactiva (kVAR)', dt.potenciaReactivaTotal || dt.kvarTotal]);
-      pairs.push(['Tipo / Pasos', `${cleanVal(dt.tipoCompensacion, 'Automático')}${dt.numPasos ? ` (${dt.numPasos} pasos)` : ''}`]);
-    } else {
-      if (item.puestaTierra?.resistenciaOhms) pairs.push(['Resistencia SPT (Ω)', `${item.puestaTierra.resistenciaOhms} Ω`]);
-      if (item.puestaTierra?.cumplimientoIeee80) pairs.push(['Cumplimiento IEEE 80', item.puestaTierra.cumplimientoIeee80]);
-      if (item.equiposPrincipales?.deltaT !== undefined && item.equiposPrincipales?.deltaT !== '') {
-        pairs.push(['Delta T Termografía', `${item.equiposPrincipales.deltaT} °C (${item.equiposPrincipales.severidadNeta || 'NORMAL'})`]);
-      }
-      if (item.estadoEntorno?.capacidadLitros) {
-        pairs.push(['Capacidad / Nivel Tanque', `${item.estadoEntorno.capacidadLitros} L (${item.estadoEntorno.nivelPorcentaje || '—'}%)`]);
-      }
-    }
-    children.push(buildKeyValueBlockTable(`FICHA TÉCNICA — ${tipoLabel.toUpperCase()}`, pairs));
-
-    if (tipo === 'CCM' && Array.isArray(item?.gavetasBucketLog) && item.gavetasBucketLog.length > 0) {
-      children.push(makeHeading3(`Detalle de Gavetas — ${name}`));
-      const gavTable = buildDataTable(
-        ['Gaveta', 'Motor / Carga', 'HP / kW', 'Arrancador / Breaker', 'Estado'],
-        item.gavetasBucketLog.map((g, gi) => [
-          cleanVal(g.numero || g.codigo, `G-${gi + 1}`),
-          cleanTechnicalText(g.equipo || g.descripcion),
-          cleanVal(g.potenciaHp || g.hp || g.kw),
-          cleanTechnicalText(g.arrancador || g.breaker),
-          cleanTechnicalText(g.estado, 'OPERATIVO')
-        ]),
-        [12, 32, 16, 24, 16]
-      );
-      if (gavTable) children.push(gavTable);
-    }
-  }
-
-  // Bloque de Observaciones de la Planilla
-  children.push(
-    new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
-      layout: TableLayoutType.FIXED,
-      borders: THIN_BORDERS,
-      rows: [
-        new TableRow({
-          cantSplit: true,
-          children: [
-            makeCell('OBSERVACIONES TÉCNICAS', { bold: true, color: COLORS.PRIMARY, bg: COLORS.BG_ICE, size: 16, widthPct: 24 }),
-            makeCell(obs, { color: COLORS.TEXT, bg: COLORS.BG_WHITE, size: 16, widthPct: 76 })
+        new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          layout: TableLayoutType.FIXED,
+          borders: THIN_BORDERS,
+          rows: [
+            new TableRow({
+              tableHeader: true,
+              cantSplit: true,
+              children: [
+                makeCell('BARRAS PRINCIPALES (A)', { bold: true, color: COLORS.BG_WHITE, bg: COLORS.PRIMARY, size: 14, colSpan: 2, align: AlignmentType.CENTER, margins: COMPACT_MARGIN, widthPct: 30 }),
+                makeCell('BREAKER PRINCIPAL', { bold: true, color: COLORS.BG_WHITE, bg: COLORS.PRIMARY, size: 14, colSpan: 3, align: AlignmentType.CENTER, margins: COMPACT_MARGIN, widthPct: 36 }),
+                makeCell('VOLTAJES MEDIDOS (V)', { bold: true, color: COLORS.BG_WHITE, bg: COLORS.PRIMARY, size: 14, colSpan: 2, align: AlignmentType.CENTER, margins: COMPACT_MARGIN, widthPct: 34 })
+              ]
+            }),
+            new TableRow({
+              cantSplit: true,
+              children: [
+                makeCell('IA', { bold: true, bg: COLORS.BG_ICE, size: 14, align: AlignmentType.CENTER, margins: COMPACT_MARGIN, widthPct: 10 }),
+                makeCell(hasRealBarras ? cleanVal(barras.ia) : 'Sin medición', { size: 14, align: AlignmentType.CENTER, margins: COMPACT_MARGIN, widthPct: 20 }),
+                makeCell(hasBp ? `Marca: ${cleanVal(bp.marca)}` : 'Sin interruptor principal', { size: 14, rowSpan: 3, align: AlignmentType.CENTER, margins: COMPACT_MARGIN, widthPct: 12 }),
+                makeCell(hasBp ? `Tipo: ${cleanVal(bp.tipo)}` : '—', { size: 14, rowSpan: 3, align: AlignmentType.CENTER, margins: COMPACT_MARGIN, widthPct: 12 }),
+                makeCell(hasBp && bp.amp ? `Amp: ${bp.amp}` : '—', { bold: Boolean(hasBp && bp.amp), size: 14, rowSpan: 3, align: AlignmentType.CENTER, margins: COMPACT_MARGIN, widthPct: 12 }),
+                makeCell('Va / Vab', { bold: true, bg: COLORS.BG_ICE, size: 14, margins: COMPACT_MARGIN, widthPct: 14 }),
+                makeCell(hasRealVolts ? `${cleanVal(volt.va)} / ${cleanVal(volt.vab)}` : 'Sin medición', { size: 14, align: AlignmentType.CENTER, margins: COMPACT_MARGIN, widthPct: 20 })
+              ]
+            }),
+            new TableRow({
+              cantSplit: true,
+              children: [
+                makeCell('IB', { bold: true, bg: COLORS.BG_ICE, size: 14, align: AlignmentType.CENTER, margins: COMPACT_MARGIN, widthPct: 10 }),
+                makeCell(hasRealBarras ? cleanVal(barras.ib) : '—', { size: 14, align: AlignmentType.CENTER, margins: COMPACT_MARGIN, widthPct: 20 }),
+                makeCell('Vb / Vbc', { bold: true, bg: COLORS.BG_ICE, size: 14, margins: COMPACT_MARGIN, widthPct: 14 }),
+                makeCell(hasRealVolts ? `${cleanVal(volt.vb)} / ${cleanVal(volt.vbc)}` : '—', { size: 14, align: AlignmentType.CENTER, margins: COMPACT_MARGIN, widthPct: 20 })
+              ]
+            }),
+            new TableRow({
+              cantSplit: true,
+              children: [
+                makeCell('IC', { bold: true, bg: COLORS.BG_ICE, size: 14, align: AlignmentType.CENTER, margins: COMPACT_MARGIN, widthPct: 10 }),
+                makeCell(hasRealBarras ? cleanVal(barras.ic) : '—', { size: 14, align: AlignmentType.CENTER, margins: COMPACT_MARGIN, widthPct: 20 }),
+                makeCell('Vc / Vca', { bold: true, bg: COLORS.BG_ICE, size: 14, margins: COMPACT_MARGIN, widthPct: 14 }),
+                makeCell(hasRealVolts ? `${cleanVal(volt.vc)} / ${cleanVal(volt.vca)}` : '—', { size: 14, align: AlignmentType.CENTER, margins: COMPACT_MARGIN, widthPct: 20 })
+              ]
+            })
           ]
         })
+      );
+    }
+
+    children.push(makeHeading3(`Cuadro de Circuitos — ${name}`));
+    children.push(buildSymmetricCircuitTable(item, dt));
+
+    const footerPairs = filterNonEmptyPairs(
+      [
+        ['Neutro de Llegada (Calibre)', nl.calibre],
+        ['Puesta a Tierra (Calibre)', spt.calibre]
+      ],
+      [
+        ['Obs. Neutro de Llegada', nl.observaciones],
+        ['Obs. Puesta a Tierra', spt.observaciones],
+        ['Observaciones Generales', obs !== '—' ? obs : '']
       ]
-    })
+    );
+    children.push(buildKeyValueBlockTable('NEUTRO DE LLEGADA, PUESTA A TIERRA (SPT) Y OBSERVACIONES', footerPairs));
+
+    const maxPhotoH = maxPoles > 12 ? 165 : 200;
+    appendPhotoBlock(children, photoObj, name, figCounterRef, maxPhotoH);
+    return;
+  }
+
+  if (tipo === 'TRANSFORMADOR') {
+    const spt = dt.spt || {};
+    const acPrim = dt.acometidas?.primaria || {};
+    const acSec = dt.acometidas?.secundaria || {};
+    const acNeu = dt.acometidas?.neutro || {};
+    const potRaw = dt.potenciaKva || dt.kva || dt.capacidadKva || dt.potencia;
+    const potFmt = hasRealValue(potRaw)
+      ? `${cleanVal(potRaw)}${/kva/i.test(String(potRaw)) ? '' : ' kVA'}`
+      : '—';
+
+    const pairs = filterNonEmptyPairs(
+      [
+        ['Tipo / Montaje', dt.tipoTransformador || dt.montaje],
+        ['Potencia Nominal', potFmt],
+        ['Conexión / Fases', [cleanVal(dt.tipoConexion || dt.conexion, ''), dt.fases ? `${dt.fases} Fases` : ''].filter(Boolean).join(' • ') || '—'],
+        ['Marca / Fabricante', dt.marca || dt.fabricante],
+        ['Tensión Primaria', dt.tensionPrimaria || dt.voltajePrimario],
+        ['Tensión Secundaria', dt.tensionSecundaria || dt.voltajeSecundaria]
+      ],
+      [
+        ['Amperios Primaria', dt.amperiosPrimaria ? `${dt.amperiosPrimaria} A` : ''],
+        ['Amperios Secundaria', dt.amperiosSecundaria ? `${dt.amperiosSecundaria} A` : ''],
+        ['Potencia Reactiva (kVAR)', dt.kvar ? `${dt.kvar} kVAR` : ''],
+        ['Factor de Potencia', dt.factorPotencia],
+        ['Impedancia (%Z)', dt.impedanciaPct || dt.impedancia],
+        ['Alimenta A', alimenta !== '—' ? alimenta : ''],
+        ['Observaciones', obs !== '—' ? obs : '']
+      ]
+    );
+    children.push(buildKeyValueBlockTable('DATOS DE PLACA Y PARÁMETROS DEL TRANSFORMADOR', pairs));
+
+    const formatTendido = (ac) => [ac.aerea ? 'Aérea' : '', ac.subterranea ? 'Subterránea' : ''].filter(Boolean).join(' / ') || '—';
+    const formatTipoCal = (ac) => [cleanVal(ac.tipo, ''), cleanVal(ac.calibre, '')].filter(Boolean).join(' • ') || '—';
+    const acRows = [
+      ['Primaria', formatTendido(acPrim), formatTipoCal(acPrim), cleanVal(acPrim.terminal), cleanVal(acPrim.fusible), cleanVal(acPrim.pararrayo), cleanVal(acPrim.observaciones)],
+      ['Secundaria', formatTendido(acSec), formatTipoCal(acSec), cleanVal(acSec.terminal), cleanVal(acSec.fusible), cleanVal(acSec.pararrayo), cleanVal(acSec.observaciones)]
+    ];
+    if ([acNeu.aerea, acNeu.subterranea, acNeu.tipo, acNeu.calibre, acNeu.terminal, acNeu.observaciones].some(Boolean)) {
+      acRows.push(['Neutro', formatTendido(acNeu), formatTipoCal(acNeu), cleanVal(acNeu.terminal), cleanVal(acNeu.fusible), cleanVal(acNeu.pararrayo), cleanVal(acNeu.observaciones)]);
+    }
+
+    children.push(
+      buildDataTable(
+        ['Acometida', 'Tendido', 'Tipo / Calibre', 'Copa Terminal', 'Fusible', 'Pararrayo', 'Observaciones'],
+        acRows,
+        [12, 13, 17, 14, 11, 11, 22],
+        { compact: true }
+      )
+    );
+
+    const varQty = cleanVal(spt.barillaCantidad || spt.electrodoCantidad, '');
+    const varCal = cleanVal(spt.barillaCalibre || spt.electrodoCalibre || spt.electrodoMedida, '');
+    const varStr = [varQty ? `${varQty} varillas` : '', varCal].filter(Boolean).join(' • ') || '—';
+    const sptPairs = filterNonEmptyPairs(
+      [
+        ['Calibre Conductor SPT', spt.conductorCalibre],
+        ['Varillas / Electrodos', varStr]
+      ],
+      [
+        ['Tipo Soldadura', spt.conductorTipoSold || spt.conexionSoldadura],
+        ['Resistencia (Ω)', hasRealValue(spt.resistencia || spt.resistenciaOhms) ? `${cleanVal(spt.resistencia || spt.resistenciaOhms)} Ω` : ''],
+        ['Corriente SPT (A)', hasRealValue(spt.amp || spt.corrienteA) ? `${cleanVal(spt.amp || spt.corrienteA)} A` : '']
+      ]
+    );
+    children.push(buildKeyValueBlockTable('SISTEMA DE PUESTA A TIERRA (SPT)', sptPairs));
+
+    const medTbl = buildMedicionesRealTable(dt.mediciones);
+    if (medTbl) children.push(medTbl);
+    appendPhotoBlock(children, photoObj, name, figCounterRef, 200);
+    return;
+  }
+
+  if (tipo === 'GENERADOR') {
+    const intObj = dt.interruptor || {};
+    const pairs = filterNonEmptyPairs(
+      [
+        ['Marca / Modelo', [dt.marca, dt.modelo].filter(hasRealValue).join(' • ') || '—'],
+        ['Potencia (kVA / kW)', [dt.kva || dt.potenciaKva, dt.kw || dt.potenciaKw].filter(hasRealValue).join(' / ') || '—'],
+        ['Tensión', dt.voltajeGeneracion || dt.voltaje || dt.tension],
+        ['Fases / Frecuencia', [dt.fases, cleanVal(dt.hz || dt.frecuencia, '60 Hz')].filter(hasRealValue).join(' • ')],
+        ['Combustible', dt.combustible || dt.tipoCombustible],
+        ['Alimenta A', alimenta]
+      ],
+      [
+        ['Velocidad (RPM)', dt.velocidadRpm || dt.rpm],
+        ['Factor de Potencia', dt.fp || dt.factorPotencia],
+        ['Interruptor Principal', [dt.interruptorMarca || intObj.marca, dt.interruptorTipo || intObj.tipo, dt.interruptorAmp || dt.interruptorPrincipalAmp || intObj.amp].filter(hasRealValue).join(' ')],
+        ['Conductor Fase / Neutro', [dt.condFase, dt.condNeutro].filter(hasRealValue).join(' / ')],
+        ['Capacidad Tanque', hasRealValue(dt.tanqueCapacidad || dt.capacidadTanque) ? `${cleanVal(dt.tanqueCapacidad || dt.capacidadTanque)} ${dt.tanqueUnidad || 'L'}` : ''],
+        ['Nivel / Consumo Tanque', [hasRealValue(dt.tanqueNivelPct) ? `${dt.tanqueNivelPct}%` : '', hasRealValue(dt.consumoLh) ? `${dt.consumoLh} L/h` : ''].filter(hasRealValue).join(' • ')],
+        ['Observaciones', obs !== '—' ? obs : '']
+      ]
+    );
+    children.push(buildKeyValueBlockTable('DATOS DE PLACA Y SISTEMA DE GENERACIÓN', pairs));
+
+    const medTbl = buildMedicionesRealTable(dt.mediciones);
+    if (medTbl) children.push(medTbl);
+    appendPhotoBlock(children, photoObj, name, figCounterRef, 200);
+    return;
+  }
+
+  if (tipo === 'TRANSFER') {
+    const pairs = filterNonEmptyPairs(
+      [
+        ['Tipo / Modo Operativo', [dt.tipoTransferencia || dt.tipoTransferenciaOperativa, dt.modoOperativo].filter(hasRealValue).join(' • ') || '—'],
+        ['Modelo / Controlador', dt.modelo || dt.controladorAts],
+        ['Capacidad (A) / Polos', [dt.capacidadAmperios || dt.amperajeNominal || dt.amperaje, dt.polos].filter(hasRealValue).join(' • ') || '—'],
+        ['Tensión / Frecuencia', [dt.tensionNominal, cleanVal(dt.frecuencia, '60 Hz')].filter(hasRealValue).join(' • ')]
+      ],
+      [
+        ['Tipo de Transición', dt.tipoTransicion || dt.transicion],
+        ['Estado de Servicio', dt.estado || item.estado],
+        ['Neutro / Conductor', [dt.neutro, dt.neutroConductor].filter(hasRealValue).join(' • ')],
+        ['Tierra (SPT) / Conductor', [dt.tierra, dt.tierraConductor].filter(hasRealValue).join(' • ')],
+        ['Observaciones', obs !== '—' ? obs : '']
+      ]
+    );
+    children.push(buildKeyValueBlockTable('ESPECIFICACIONES DE TRANSFERENCIA (ATS / MTS)', pairs));
+
+    const fmtAmp = (v) => (hasRealValue(v) ? `${cleanVal(v)}${/a$/i.test(String(v)) ? '' : ' A'}` : '—');
+    children.push(
+      buildDataTable(
+        ['Conexión', 'Origen / Destino', 'Tensión', 'Amperaje', 'Conductor / Calibre'],
+        [
+          ['Fuente Normal', cleanTechnicalText(dt.fuenteNormalNombre || dt.fuenteNormal || parent), cleanVal(dt.fuenteNormalTension || dt.tensionNominal), fmtAmp(dt.fuenteNormalAmperaje), cleanVal(dt.fuenteNormalConductor)],
+          ['Fuente Emergencia', cleanTechnicalText(dt.fuenteEmergenciaNombre || dt.fuenteEmergencia || dt.alimentacionGenerador2), cleanVal(dt.fuenteEmergenciaTension || dt.tensionNominal), fmtAmp(dt.fuenteEmergenciaAmperaje), cleanVal(dt.fuenteEmergenciaConductor)],
+          ['Salida / Alimenta A', cleanTechnicalText(dt.salidaCargaNombre || dt.alimentaA || alimenta), cleanVal(dt.tensionNominal), fmtAmp(dt.capacidadAmperios || dt.amperajeNominal), cleanVal(dt.acometidaCargaConductor || dt.acometidaCarga)]
+        ],
+        [18, 32, 15, 15, 20],
+        { compact: true }
+      )
+    );
+
+    const medTbl = buildMedicionesRealTable(dt.mediciones);
+    if (medTbl) children.push(medTbl);
+    appendPhotoBlock(children, photoObj, name, figCounterRef, 200);
+    return;
+  }
+
+  if (tipo === 'PUNTO_SUMINISTRO' || tipo === 'PUNTO_MEDICION') {
+    const { marca, numero } = resolveMedidorFields(item, dt);
+    const hasPhoto = Boolean(photoObj);
+    const medTbl = buildMedicionesRealTable(dt.mediciones, hasPhoto);
+
+    const tensionSuministro = dt.nivelTension || item.nivelTension || dt.tensionNominal || item.tensionNominal || dt.tension || dt.nivelTensionContrato || item.nivelTensionContrato;
+    const cargaSuministro = dt.potenciaContratada || item.potenciaContratada || dt.capacidadContratadaKva || item.capacidadContratadaKva || dt.cargaContratadaKva || item.cargaContratadaKva;
+    const trafoPropStr = [dt.propiedadTransformador, dt.usoTransformador, dt.ubicacionTransformador].filter(hasRealValue).join(' • ');
+
+    const pairs = filterNonEmptyPairs(
+      [
+        ['Empresa Distribuidora', dt.empresaDistribuidora || item.empresaDistribuidora],
+        ['Tensión de Servicio', tensionSuministro],
+        ['Marca / Modelo Medidor', marca],
+        ['N° de Medidor / Serial', numero],
+        ['Tipo de Medición', dt.tipoMedicion || item.tipoMedicion],
+        ['Ubicación del Medidor', dt.ubicacionMedidor || ubic]
+      ],
+      [
+        ['N° Contrato / NIC', dt.numeroContrato || item.numeroContrato || dt.nic || item.nic],
+        ['Relación TC', dt.relacionTransformacion || dt.relacionTc || item.relacionTc],
+        ['Fases / Hilos', dt.fases || item.fases || dt.sistemaFases],
+        ['Carga Contratada', cargaSuministro],
+        ['Tipo de Acometida', dt.tipoAcometida || item.tipoAcometida || dt.tipo],
+        ['Conductor de Acometida', dt.conductorAcometida],
+        ['Longitud Acometida', dt.longitudAcometida],
+        ['Elemento de Maniobra', dt.elementoManiobra],
+        ['Capacidad Interrupción', dt.capacidadInterrupcion],
+        ['Punto Conexión (PCC)', dt.puntoConexionPCC],
+        ['Transformador Servicio', trafoPropStr || dt.posteTransformador || item.posteTransformador],
+        ['Alimenta A', alimenta !== '—' ? alimenta : ''],
+        ['Observaciones', obs !== '—' ? obs : '']
+      ]
+    );
+
+    children.push(
+      buildKeyValueBlockTable(
+        'FICHA TÉCNICA UNIFICADA DE SUMINISTRO Y MEDICIÓN',
+        pairs,
+        { keepAllNext: true, keepLastNext: hasPhoto || Boolean(medTbl) }
+      )
+    );
+
+    if (medTbl) children.push(medTbl);
+    appendPhotoBlock(children, photoObj, name, figCounterRef, 185);
+    return;
+  }
+
+  if (tipo === 'BANCO_CONDENSADOR') {
+    const pairs = filterNonEmptyPairs(
+      [
+        ['Potencia Reactiva (kVAR)', dt.potenciaReactivaTotal || dt.kvarTotal],
+        ['Tensión / Frecuencia', [dt.tensionNominal || dt.tensionCondensador, cleanVal(dt.frecuencia, '60 Hz')].filter(hasRealValue).join(' • ')],
+        ['Fases / Conexión', [dt.fases, dt.tipoConexion || dt.conexion].filter(hasRealValue).join(' • ') || '—'],
+        ['Compensación / Pasos', `${cleanVal(dt.tipoCompensacion, 'Automática')}${dt.numPasos ? ` (${dt.numPasos} pasos)` : ''}`]
+      ],
+      [
+        ['Factor Desintonización', dt.factorDesintonizacion],
+        ['Núcleo / Comunicación', [dt.nucleo, dt.comunicacion].filter(hasRealValue).join(' • ')],
+        ['Protección Pasos', dt.proteccionPasos],
+        ['Grado Protección / Enfriamiento', [dt.gradoProteccion || dt.gradoNema, dt.sistemaEnfriamiento].filter(hasRealValue).join(' • ')],
+        ['Alimenta A', alimenta !== '—' ? alimenta : ''],
+        ['Observaciones', obs !== '—' ? obs : '']
+      ]
+    );
+    children.push(buildKeyValueBlockTable('FICHA TÉCNICA DEL BANCO DE CONDENSADORES', pairs));
+
+    if (Array.isArray(dt.pasosAuditoria) && dt.pasosAuditoria.length > 0) {
+      children.push(makeHeading3(`Detalle de Pasos Auditados — ${name}`));
+      const pasosTbl = buildDataTable(
+        ['Paso', 'Potencia (kVAR)', 'I Nominal', 'I L1', 'I L2', 'I L3', 'Estado'],
+        dt.pasosAuditoria.map((p, pi) => [
+          `Paso ${pi + 1}`,
+          cleanVal(p.kvar || p.potencia),
+          cleanVal(p.iNominal || p.corrienteNominal),
+          cleanVal(p.il1 || p.l1),
+          cleanVal(p.il2 || p.l2),
+          cleanVal(p.il3 || p.l3),
+          cleanVal(p.estado, 'OPERATIVO')
+        ]),
+        [12, 16, 14, 13, 13, 13, 19],
+        { compact: true }
+      );
+      if (pasosTbl) children.push(pasosTbl);
+    }
+
+    appendPhotoBlock(children, photoObj, name, figCounterRef, 200);
+    return;
+  }
+
+  // CCM, Subestaciones, Inspecciones Especializadas y Otros
+  const params = item.parametrosElectricos || {};
+  const optionalPairs = [];
+  if (tipo === 'CCM') {
+    optionalPairs.push(['Fabricante / NEMA', [item.fabricanteMarca, item.gradoNemaIp].filter(hasRealValue).join(' • ')]);
+    optionalPairs.push(['Capacidad Bus Principal', params.busPrincipal?.medido || params.busPrincipal?.nominal || item.capacidadBarraAmperios]);
+    optionalPairs.push(['N° Gavetas', item.gavetasBucketLog?.length || item.numeroGavetas]);
+  } else {
+    if (item.puestaTierra?.resistenciaOhms) optionalPairs.push(['Resistencia SPT (Ω)', `${item.puestaTierra.resistenciaOhms} Ω`]);
+    if (item.puestaTierra?.cumplimientoIeee80) optionalPairs.push(['Cumplimiento IEEE 80', item.puestaTierra.cumplimientoIeee80]);
+    if (item.equiposPrincipales?.deltaT !== undefined && item.equiposPrincipales?.deltaT !== '') {
+      optionalPairs.push(['Delta T Termografía', `${item.equiposPrincipales.deltaT} °C (${item.equiposPrincipales.severidadNeta || 'NORMAL'})`]);
+    }
+    if (item.estadoEntorno?.capacidadLitros) {
+      optionalPairs.push(['Capacidad / Nivel Tanque', `${item.estadoEntorno.capacidadLitros} L (${item.estadoEntorno.nivelPorcentaje || '—'}%)`]);
+    }
+  }
+  if (obs !== '—') optionalPairs.push(['Observaciones', obs]);
+
+  const pairs = filterNonEmptyPairs(
+    [
+      ['Categoría / Tipo', tipoLabel],
+      ['Nivel de Tensión', item.nivelTension || dt.nivelTension || params.tensionPrincipal?.medido || params.tensionNominal || dt.tensionNominal || item.tensionOperativa]
+    ],
+    optionalPairs
   );
 
-  // Fotografía siempre al final de su propia planilla y centrada con su pie de figura
-  appendPhotoBlock(children, photoObj, name, figCounterRef);
+  const hasPhoto = Boolean(photoObj);
+  const hasGavetas = tipo === 'CCM' && Array.isArray(item?.gavetasBucketLog) && item.gavetasBucketLog.length > 0;
+  children.push(
+    buildKeyValueBlockTable(
+      `FICHA TÉCNICA — ${tipoLabel.toUpperCase()}`,
+      pairs,
+      { keepAllNext: isCompactProtected, keepLastNext: isCompactProtected && (hasPhoto || hasGavetas) }
+    )
+  );
+
+  if (hasGavetas) {
+    children.push(makeHeading3(`Detalle de Gavetas — ${name}`));
+    const gavTable = buildDataTable(
+      ['Gaveta', 'Motor / Carga', 'HP / kW', 'Arrancador / Breaker', 'Estado'],
+      item.gavetasBucketLog.map((g, gi) => [
+        cleanVal(g.numero || g.codigo, `G-${gi + 1}`),
+        cleanTechnicalText(g.equipo || g.descripcion),
+        cleanVal(g.potenciaHp || g.hp || g.kw),
+        cleanTechnicalText(g.arrancador || g.breaker),
+        cleanTechnicalText(g.estado, 'OPERATIVO')
+      ]),
+      [12, 32, 16, 24, 16],
+      { compact: true }
+    );
+    if (gavTable) children.push(gavTable);
+  }
+
+  appendPhotoBlock(children, photoObj, name, figCounterRef, 190);
 }
 
 /**
  * Genera y descarga un informe técnico nativo en formato Word (.docx)
- * estructurado en múltiples secciones (Portada, Cuerpo Portrait, Plano Landscape, Cierre y Anexo A).
+ * con portada aireada, 1 sola imagen Ultra-HD en Sección 3 y mapeo completo real.
  */
 export async function exportarInformeADocx({
   company,
@@ -1135,7 +1494,6 @@ export async function exportarInformeADocx({
   const projectName = cleanVal(proyecto?.nombre, 'Proyecto Eléctrico');
   const reportCode = `INF-${String(proyecto?.codigo || proyecto?.id || 'IE01').slice(0, 12).toUpperCase()}`;
 
-  // Ordenamiento natural estricto de menor a mayor en todas las colecciones
   const sPuntos = [...vPuntosMedicion].sort(compareElementCodeNatural);
   const sTrafos = [...vTransformadores].sort(compareElementCodeNatural);
   const sGen = [...vGeneradores].sort(compareElementCodeNatural);
@@ -1147,36 +1505,9 @@ export async function exportarInformeADocx({
   const sOtros = [...vOtros].sort(compareElementCodeNatural);
   const sDiagram = [...diagramElementos].sort(compareElementCodeNatural);
 
-  // 1. Capturar Diagrama Unifilar SVG en Ultra-HD (3400px-4200px) + planos por rama si hay >12 equipos y >=2 ramas
+  // 1. Capturar UNA SOLA imagen Ultra-HD del Diagrama Unifilar Completo (Plano IE-01)
   const liveSvg = document.querySelector('svg[data-unifilar-svg="true"]');
   const diagramImg = await svgToHighResPngData(liveSvg, null);
-
-  let branchDiagrams = [];
-  if (liveSvg && sDiagram.length > 12) {
-    try {
-      const rawMeta = liveSvg.getAttribute('data-branches-meta');
-      const branchesMeta = rawMeta ? JSON.parse(rawMeta) : [];
-      if (Array.isArray(branchesMeta) && branchesMeta.length >= 2) {
-        const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-        const captured = await Promise.all(
-          branchesMeta.map(async (b, idx) => {
-            if (!b?.viewBox) return null;
-            const img = await svgToHighResPngData(liveSvg, b.viewBox);
-            if (!img) return null;
-            const suffix = letters[idx] || String(idx + 1);
-            return {
-              code: `IE-01${suffix}`,
-              title: `Plano IE-01${suffix} — Detalle Rama: ${b.rootName || b.rootCode || `Rama ${idx + 1}`}`,
-              img
-            };
-          })
-        );
-        branchDiagrams = captured.filter(Boolean);
-      }
-    } catch {
-      branchDiagrams = [];
-    }
-  }
 
   // 2. Descargar fotos de equipos visibles tolerando fallos individuales
   const orderedEquipments = [
@@ -1195,7 +1526,7 @@ export async function exportarInformeADocx({
   await Promise.all(
     orderedEquipments.map(async (item) => {
       try {
-        const dt = parseDt(item?.datosTecnicos);
+        const dt = flattenDatosTecnicos(item?.datosTecnicos);
         const rawFoto =
           item?.foto ||
           item?.fotoUrl ||
@@ -1211,7 +1542,7 @@ export async function exportarInformeADocx({
           if (imgObj) photoMap.set(String(item.id), imgObj);
         }
       } catch {
-        // Silencioso: nunca abortar la generación por una foto
+        // Silencioso
       }
     })
   );
@@ -1219,95 +1550,220 @@ export async function exportarInformeADocx({
   const sharedHeader = buildCorporateHeader(companyName, projectName, reportCode);
   const sharedFooter = buildCorporateFooter(projectName);
 
-  // ==================== SECCIÓN 1: PORTADA EJECUTIVA ====================
-  const controlRows = [
-    ['Cliente / Razón Social', companyName],
-    ['RIF / Identificación', cleanVal(company?.rif || company?.identificacion)],
-    ['Proyecto', projectName],
-    ['Ubicación / Dirección', cleanVal(direccionUbicacion)],
-    ['Código de Informe', reportCode],
-    ['Revisión', 'Rev. 0 — Emisión Inicial'],
-    ['Fecha de Emisión', cleanVal(fechaEmision)],
-    ['Responsable Técnico', `${cleanVal(responsableNombre)} | Tel: ${cleanVal(responsableTelefono)} | ${cleanVal(responsableEmail)}`],
-    ['Normativa Aplicada', 'COVENIN 200 (CEN) / COVENIN 159:1997 / IEEE 80 / NFPA 70']
-  ];
+  // ==================== SECCIÓN 1: PORTADA AIREADA (CENTRADA + 2 COLUMNAS ABAJO) ====================
+  const rawRif = String(company?.rif || company?.identificacion || '').trim();
+  const hasRif = Boolean(rawRif && rawRif.toUpperCase() !== 'J-123456789');
+  const isSameProjCompany = projectName.trim().toLowerCase() === companyName.trim().toLowerCase();
 
   const coverChildren = [
-    new Paragraph({
-      spacing: { before: 120, after: 40 },
-      children: [
-        new TextRun({
-          text: 'INGENIERÍA Y AUDITORÍA ELÉCTRICA — SELECTRIC',
-          font: FONT_FAMILY,
-          size: 22,
-          bold: true,
-          color: COLORS.PRIMARY
+    // Tercio superior: Membrete sobrio
+    new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: {
+        top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        bottom: { style: BorderStyle.SINGLE, size: 6, color: COLORS.PRIMARY }
+      },
+      rows: [
+        new TableRow({
+          children: [
+            new TableCell({
+              width: { size: 62, type: WidthType.PERCENTAGE },
+              margins: { top: 0, bottom: 80, left: 0, right: 40 },
+              children: [
+                new Paragraph({
+                  spacing: { after: 0 },
+                  children: [
+                    new TextRun({
+                      text: 'SELECTRIC • INGENIERÍA Y AUDITORÍA ELÉCTRICA',
+                      font: FONT_FAMILY,
+                      size: 18,
+                      bold: true,
+                      color: COLORS.PRIMARY
+                    })
+                  ]
+                })
+              ]
+            }),
+            new TableCell({
+              width: { size: 38, type: WidthType.PERCENTAGE },
+              margins: { top: 0, bottom: 80, left: 40, right: 0 },
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.RIGHT,
+                  spacing: { after: 0 },
+                  children: [
+                    new TextRun({
+                      text: `Ref.: ${reportCode} | Rev. 0 | ${cleanVal(fechaEmision)}`,
+                      font: FONT_FAMILY,
+                      size: 16,
+                      color: COLORS.SLATE
+                    })
+                  ]
+                })
+              ]
+            })
+          ]
         })
       ]
     }),
+
+    // Centro de la hoja: Bloque de Título centrado limpio
     new Paragraph({
-      spacing: { after: 900 },
-      border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: COLORS.ACCENT, space: 6 } },
-      children: [
-        new TextRun({
-          text: `Documento Técnico: ${reportCode}  |  Año ${currentYear || new Date().getFullYear()}`,
-          font: FONT_FAMILY,
-          size: 18,
-          color: COLORS.SLATE
-        })
-      ]
-    }),
-    new Paragraph({
-      alignment: AlignmentType.LEFT,
-      spacing: { before: 400, after: 200 },
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 2100, after: 140 },
       children: [
         new TextRun({
           text: String(coverTitle || 'INFORME TÉCNICO DE AUDITORÍA ELÉCTRICA Y DIAGRAMA UNIFILAR').toUpperCase(),
           font: FONT_FAMILY,
-          size: 40,
+          size: 44,
           bold: true,
           color: COLORS.PRIMARY
         })
       ]
     }),
     new Paragraph({
-      alignment: AlignmentType.LEFT,
-      spacing: { after: 320 },
-      border: { bottom: { style: BorderStyle.SINGLE, size: 16, color: COLORS.ACCENT, space: 10 } },
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 40, after: 160 },
+      border: { bottom: { style: BorderStyle.SINGLE, size: 10, color: COLORS.ACCENT, space: 8 } },
       children: [
         new TextRun({
           text: coverSubtitle || 'Levantamiento de Campo, Evaluación de Cargas y Conformidad Normativa',
           font: FONT_FAMILY,
-          size: 24,
+          size: 23,
           color: COLORS.SLATE
         })
       ]
     }),
     new Paragraph({
-      spacing: { before: 500, after: 140 },
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 240, after: 2500 },
       children: [
         new TextRun({
-          text: 'CUADRO DE CONTROL DEL DOCUMENTO',
+          text: isSameProjCompany ? companyName : `${companyName} — ${projectName}`,
           font: FONT_FAMILY,
-          size: 20,
+          size: 28,
           bold: true,
           color: COLORS.PRIMARY
         })
       ]
     }),
+
+    // Tercio inferior: Información repartida en 2 columnas limpias (sin cuadro gigante)
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
       layout: TableLayoutType.FIXED,
-      borders: THIN_BORDERS,
-      rows: controlRows.map(([k, v]) =>
+      borders: {
+        top: { style: BorderStyle.SINGLE, size: 6, color: COLORS.BORDER },
+        bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }
+      },
+      rows: [
         new TableRow({
           cantSplit: true,
           children: [
-            makeCell(k, { bold: true, color: COLORS.PRIMARY, bg: COLORS.BG_ICE, size: 19, widthPct: 32 }),
-            makeCell(v, { color: COLORS.TEXT, bg: COLORS.BG_WHITE, size: 19, widthPct: 68 })
+            new TableCell({
+              width: { size: 52, type: WidthType.PERCENTAGE },
+              margins: { top: 140, bottom: 80, left: 0, right: 140 },
+              children: [
+                new Paragraph({
+                  spacing: { after: 60 },
+                  children: [new TextRun({ text: 'DATOS DE LA INSTALACIÓN', font: FONT_FAMILY, size: 16, bold: true, color: COLORS.ACCENT })]
+                }),
+                new Paragraph({
+                  spacing: { after: 40 },
+                  children: [
+                    new TextRun({ text: 'Cliente: ', font: FONT_FAMILY, size: 17, bold: true, color: COLORS.PRIMARY }),
+                    new TextRun({ text: companyName, font: FONT_FAMILY, size: 17, color: COLORS.TEXT })
+                  ]
+                }),
+                ...(hasRif
+                  ? [
+                      new Paragraph({
+                        spacing: { after: 40 },
+                        children: [
+                          new TextRun({ text: 'RIF: ', font: FONT_FAMILY, size: 17, bold: true, color: COLORS.PRIMARY }),
+                          new TextRun({ text: rawRif, font: FONT_FAMILY, size: 17, color: COLORS.TEXT })
+                        ]
+                      })
+                    ]
+                  : []),
+                new Paragraph({
+                  spacing: { after: 40 },
+                  children: [
+                    new TextRun({ text: 'Dirección: ', font: FONT_FAMILY, size: 17, bold: true, color: COLORS.PRIMARY }),
+                    new TextRun({ text: cleanVal(direccionUbicacion), font: FONT_FAMILY, size: 17, color: COLORS.TEXT })
+                  ]
+                }),
+                new Paragraph({
+                  spacing: { after: 0 },
+                  children: [
+                    new TextRun({ text: 'Normativa: ', font: FONT_FAMILY, size: 17, bold: true, color: COLORS.PRIMARY }),
+                    new TextRun({ text: 'COVENIN 200 / COVENIN 159:1997 / IEEE 80 / NFPA 70', font: FONT_FAMILY, size: 17, color: COLORS.TEXT })
+                  ]
+                })
+              ]
+            }),
+            new TableCell({
+              width: { size: 48, type: WidthType.PERCENTAGE },
+              margins: { top: 140, bottom: 80, left: 140, right: 0 },
+              children: [
+                new Paragraph({
+                  spacing: { after: 60 },
+                  children: [new TextRun({ text: 'RESPONSABLE TÉCNICO Y EMISIÓN', font: FONT_FAMILY, size: 16, bold: true, color: COLORS.ACCENT })]
+                }),
+                new Paragraph({
+                  spacing: { after: 40 },
+                  children: [
+                    new TextRun({ text: 'Ingeniero: ', font: FONT_FAMILY, size: 17, bold: true, color: COLORS.PRIMARY }),
+                    new TextRun({ text: cleanVal(responsableNombre), font: FONT_FAMILY, size: 17, color: COLORS.TEXT })
+                  ]
+                }),
+                new Paragraph({
+                  spacing: { after: 40 },
+                  children: [
+                    new TextRun({ text: 'Teléfono: ', font: FONT_FAMILY, size: 17, bold: true, color: COLORS.PRIMARY }),
+                    new TextRun({ text: cleanVal(responsableTelefono), font: FONT_FAMILY, size: 17, color: COLORS.TEXT })
+                  ]
+                }),
+                new Paragraph({
+                  spacing: { after: 40 },
+                  children: [
+                    new TextRun({ text: 'Correo: ', font: FONT_FAMILY, size: 17, bold: true, color: COLORS.PRIMARY }),
+                    new TextRun({ text: cleanVal(responsableEmail), font: FONT_FAMILY, size: 17, color: COLORS.TEXT })
+                  ]
+                }),
+                new Paragraph({
+                  spacing: { after: 0 },
+                  children: [
+                    new TextRun({ text: 'Emisión: ', font: FONT_FAMILY, size: 17, bold: true, color: COLORS.PRIMARY }),
+                    new TextRun({ text: `${cleanVal(fechaEmision)} (Rev. 0)`, font: FONT_FAMILY, size: 17, color: COLORS.TEXT })
+                  ]
+                })
+              ]
+            })
           ]
         })
-      )
+      ]
+    }),
+
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 260, after: 0 },
+      children: [
+        new TextRun({
+          text: `Documento Técnico Confidencial • Formato Carta • Edición ${currentYear || new Date().getFullYear()}`,
+          font: FONT_FAMILY,
+          size: 15,
+          color: COLORS.MUTED
+        })
+      ]
     })
   ];
 
@@ -1323,7 +1779,7 @@ export async function exportarInformeADocx({
   );
   bodyChildren.push(
     new Paragraph({
-      spacing: { before: 80, after: 240 },
+      spacing: { before: 80, after: 200 },
       children: [
         new TextRun({
           text: 'Nota: Si realiza ediciones en Microsoft Word, presione F9 (o clic derecho → Actualizar campos) sobre el índice para recalcular la numeración de páginas.',
@@ -1356,67 +1812,51 @@ export async function exportarInformeADocx({
   bodyChildren.push(makeHeading1('2. Resumen Ejecutivo e Inventario de Activos'));
   const totalActivos = kpiStats?.totalActivosVisibles ?? orderedEquipments.length;
 
-  let tablerosKvaNum = 0;
-  let tablerosMedidosCount = 0;
-  sTableros.forEach((t) => {
-    const est = calcularPotenciaEstimadaTablero(t);
-    if (est?.kva !== null && est.kva > 0) {
-      tablerosKvaNum += est.kva;
-      tablerosMedidosCount += 1;
-    }
-  });
-  const tablerosKvaTxt = tablerosMedidosCount > 0 ? `${tablerosKvaNum.toFixed(1)} kVA` : '—';
-
   const trafoKvaNum = sTrafos.reduce((acc, t) => {
-    const dt = parseDt(t.datosTecnicos);
+    const dt = flattenDatosTecnicos(t.datosTecnicos);
     return acc + parseTrafoKvaVal(dt.kva || dt.capacidadKva || dt.potenciaKva || dt.potencia || '0');
   }, 0);
   const trafoKvaTxt = `${formatKvaNumber(trafoKvaNum)} kVA`;
 
   const genKvaNum = sGen.reduce((acc, g) => {
-    const dt = parseDt(g.datosTecnicos);
+    const dt = flattenDatosTecnicos(g.datosTecnicos);
     const val = parseFloat(String(dt.kva || dt.potenciaKva || '0').replace(/,/g, '.').replace(/[^\d.]/g, ''));
     return acc + (isNaN(val) ? 0 : val);
   }, 0);
   const genKvaTxt = `${formatKvaNumber(genKvaNum)} kVA`;
 
-  const hallazgosCount = auditFindings.filter((f) => f.severidad !== 'INFO').length;
+  const techFindingsOnly = auditFindings.filter((f) => f.severidad === 'ALTA' || f.severidad === 'CRITICA' || f.severidad === 'MEDIA');
+  const altosCount = techFindingsOnly.filter((f) => f.severidad === 'ALTA' || f.severidad === 'CRITICA').length;
+  const mediosCount = techFindingsOnly.filter((f) => f.severidad === 'MEDIA').length;
 
   const kpiTable = buildDataTable(
-    ['Total Activos', 'Potencia Medida Tableros', 'Capacidad Trafo (kVA)', 'Generación Respaldo (kVA)', 'Hallazgos Detectados'],
+    ['Total Activos', 'Capacidad Trafo (kVA)', 'Generación Respaldo', 'Hallazgos Altos', 'Hallazgos Medios'],
     [[
       { __cell: true, text: String(totalActivos), bold: true, align: AlignmentType.CENTER, size: 22, color: COLORS.PRIMARY },
-      { __cell: true, text: tablerosKvaTxt, bold: true, align: AlignmentType.CENTER, size: 22, color: COLORS.PRIMARY },
       { __cell: true, text: trafoKvaTxt, bold: true, align: AlignmentType.CENTER, size: 22, color: COLORS.PRIMARY },
       { __cell: true, text: genKvaTxt, bold: true, align: AlignmentType.CENTER, size: 22, color: COLORS.PRIMARY },
       {
         __cell: true,
-        text: String(hallazgosCount),
+        text: String(altosCount),
         bold: true,
         align: AlignmentType.CENTER,
         size: 22,
-        color: hallazgosCount > 0 ? COLORS.SEV_HIGH_FG : COLORS.SEV_INFO_FG,
-        bg: hallazgosCount > 0 ? COLORS.SEV_HIGH_BG : COLORS.SEV_INFO_BG
+        color: altosCount > 0 ? COLORS.SEV_HIGH_FG : COLORS.SEV_INFO_FG,
+        bg: altosCount > 0 ? COLORS.SEV_HIGH_BG : COLORS.SEV_INFO_BG
+      },
+      {
+        __cell: true,
+        text: String(mediosCount),
+        bold: true,
+        align: AlignmentType.CENTER,
+        size: 22,
+        color: mediosCount > 0 ? COLORS.SEV_MED_FG : COLORS.SEV_INFO_FG,
+        bg: mediosCount > 0 ? COLORS.SEV_MED_BG : COLORS.SEV_INFO_BG
       }
     ]],
-    [20, 20, 20, 20, 20]
+    [20, 22, 22, 18, 18]
   );
   if (kpiTable) bodyChildren.push(kpiTable);
-
-  bodyChildren.push(
-    new Paragraph({
-      spacing: { before: 70, after: 140 },
-      children: [
-        new TextRun({
-          text: 'Nota técnica: La capacidad de transformación totaliza la potencia nominal de unidades individuales y bancos (p. ej. 3×50 = 150 kVA). La potencia de tableros refleja únicamente paneles con medición operativa en barras, cargas registradas en Watts o potencia nominal declarada.',
-          font: FONT_FAMILY,
-          size: 16,
-          italics: true,
-          color: COLORS.MUTED
-        })
-      ]
-    })
-  );
 
   let invSubIdx = 1;
   const pushInventoryBlock = (title, headers, rows, widths) => {
@@ -1429,40 +1869,42 @@ export async function exportarInformeADocx({
 
   pushInventoryBlock(
     'Puntos de Suministro y Medición',
-    ['ID', 'Nombre', 'Distribuidora / Contrato', 'Marca / N° Medidor', 'Tensión / Carga'],
+    ['ID', 'Nombre', 'Distribuidora / TC', 'Marca / N° Medidor', 'Tensión / Carga'],
     sPuntos.map((p) => {
-      const dt = parseDt(p.datosTecnicos);
+      const dt = flattenDatosTecnicos(p.datosTecnicos);
       const { marca, numero } = resolveMedidorFields(p, dt);
       const medidorTxt = [marca !== '—' ? marca : '', numero !== '—' ? `N° ${numero}` : ''].filter(Boolean).join(' • ') || '—';
-      const tensionTxt = cleanTechnicalText(p.nivelTensionContrato || dt.nivelTensionContrato || p.nivelTension || dt.nivelTension || p.tensionNominal || dt.tensionNominal);
-      const cargaTxt = cleanTechnicalText(p.potenciaContratada || dt.potenciaContratada || p.capacidadContratadaKva || dt.capacidadContratadaKva || p.cargaContratadaKva || dt.cargaContratadaKva);
+      const tcRel = cleanVal(dt.relacionTransformacion || dt.relacionTc || p.relacionTc, '');
+      const distStr = [p.empresaDistribuidora || dt.empresaDistribuidora, tcRel ? `TC ${tcRel}` : ''].filter(hasRealValue).join(' • ') || '—';
+      const tensionTxt = cleanTechnicalText(dt.nivelTension || p.nivelTension || dt.tensionNominal || p.tensionNominal || dt.tension || dt.nivelTensionContrato);
+      const cargaTxt = cleanTechnicalText(dt.potenciaContratada || p.potenciaContratada || dt.capacidadContratadaKva || p.capacidadContratadaKva || dt.cargaContratadaKva);
       const tcStr = [tensionTxt !== '—' ? tensionTxt : '', cargaTxt !== '—' ? cargaTxt : ''].filter(Boolean).join(' / ') || '—';
       return [
         getElementCode(p, p.tipoElemento || 'PUNTO_SUMINISTRO'),
         cleanElementName(p.nombre, p.id, p.codigo),
-        [p.empresaDistribuidora || dt.empresaDistribuidora, p.numeroContrato || dt.numeroContrato || p.nic || dt.nic].filter(hasRealValue).join(' • ') || '—',
+        distStr,
         medidorTxt,
         tcStr
       ];
     }),
-    [12, 24, 23, 21, 20]
+    [11, 24, 22, 22, 21]
   );
 
   pushInventoryBlock(
     'Transformadores de Potencia',
     ['ID', 'Nombre', 'Potencia / Conexión', 'Tensión Prim. / Sec.', 'Marca / Tipo', 'Alimentado Por'],
     sTrafos.map((tr) => {
-      const dt = parseDt(tr.datosTecnicos);
-      const potTxt = cleanTechnicalText(dt.kva || dt.capacidadKva || dt.potenciaKva || dt.potencia);
+      const dt = flattenDatosTecnicos(tr.datosTecnicos);
+      const potTxt = cleanTechnicalText(dt.potenciaKva || dt.kva || dt.capacidadKva || dt.potencia);
       const connTxt = cleanTechnicalText(dt.tipoConexion || dt.conexion);
-      const vp = cleanTechnicalText(dt.voltajePrimario || dt.tensionPrimaria);
-      const vs = cleanTechnicalText(dt.voltajeSecundario || dt.tensionSecundaria);
+      const vp = cleanTechnicalText(dt.tensionPrimaria || dt.voltajePrimario);
+      const vs = cleanTechnicalText(dt.tensionSecundaria || dt.voltajeSecundario);
       return [
         getElementCode(tr, 'TRANSFORMADOR'),
         cleanElementName(tr.nombre, tr.id, tr.codigo),
         connTxt !== '—' ? `${potTxt} (${connTxt})` : potTxt,
         [vp !== '—' ? vp : '', vs !== '—' ? vs : ''].filter(Boolean).join(' / ') || '—',
-        [dt.marca || dt.fabricante, dt.tipo || dt.sistemaEnfriamiento].filter(hasRealValue).map((x) => cleanTechnicalText(x)).join(' • ') || '—',
+        [dt.marca || dt.fabricante, dt.tipoTransformador || dt.montaje || dt.tipo].filter(hasRealValue).map((x) => cleanTechnicalText(x)).join(' • ') || '—',
         cleanTechnicalText(resolveElementParentDisplay(tr, todosElementosJerarquia))
       ];
     }),
@@ -1473,8 +1915,8 @@ export async function exportarInformeADocx({
     'Grupos Electrógenos / Generadores',
     ['ID', 'Nombre', 'Potencia / Voltaje', 'Interruptor / Combustible', 'Alimenta A'],
     sGen.map((g) => {
-      const dt = parseDt(g.datosTecnicos);
-      const volt = cleanTechnicalText(dt.voltajeGeneracion || dt.voltaje);
+      const dt = flattenDatosTecnicos(g.datosTecnicos);
+      const volt = cleanTechnicalText(dt.voltajeGeneracion || dt.voltaje || dt.tension);
       const pot = cleanTechnicalText(dt.kva || dt.potenciaKva);
       return [
         getElementCode(g, 'GENERADOR'),
@@ -1491,9 +1933,9 @@ export async function exportarInformeADocx({
     'Unidades de Transferencia (ATS / MTS)',
     ['ID', 'Nombre', 'Tipo / Modelo', 'Capacidad / Tensión', 'Fuentes Vinculadas', 'Alimenta A'],
     sTransfer.map((tr) => {
-      const dt = parseDt(tr.datosTecnicos);
+      const dt = flattenDatosTecnicos(tr.datosTecnicos);
       const alimenta = cleanTechnicalText(
-        resolveElementAlimentaADisplay(tr, todosElementosJerarquia)?.text || tr.alimentaA || dt.alimentaA || dt.cargasAlimentadas
+        resolveElementAlimentaADisplay(tr, todosElementosJerarquia)?.text || tr.alimentaA || dt.alimentaA || dt.cargasAlimentadas || dt.salidaCargaNombre
       );
       return [
         getElementCode(tr, 'TRANSFER'),
@@ -1511,16 +1953,17 @@ export async function exportarInformeADocx({
     'Tableros Eléctricos',
     ['ID', 'Nombre', 'Polos / Tensión', 'Interruptor Principal', 'Potencia Medida', 'Alimentado Por'],
     sTableros.map((tab) => {
-      const dt = parseDt(tab.datosTecnicos);
+      const dt = flattenDatosTecnicos(tab.datosTecnicos);
       const bp = tab.breakerPrincipal || dt.breakerPrincipal || {};
       const est = calcularPotenciaEstimadaTablero(tab);
+      const tensTab = cleanTechnicalText(dt.tensionNominal || dt.voltajeAcometida || dt.tensionActual || dt.tension || tab.tension, '208Y/120V');
       return [
         getElementCode(tab, 'TABLERO'),
         cleanElementName(tab.nombre, tab.id, tab.codigo),
-        `${dt.maxPoles || tab.maxPoles || '—'}P • ${cleanTechnicalText(dt.voltajeAcometida || dt.tensionNominal || tab.tensionNominal, '208Y/120V')}`,
+        `${dt.maxPoles || tab.maxPoles || '—'}P • ${tensTab}`,
         cleanTechnicalText([bp.marca, bp.tipo, bp.amp].filter(Boolean).join(' ')) !== '—'
           ? cleanTechnicalText([bp.marca, bp.tipo, bp.amp].filter(Boolean).join(' '))
-          : cleanTechnicalText(dt.amperajeNominal || dt.interruptorPrincipal),
+          : cleanTechnicalText(dt.amperajeNominal || dt.interruptorPrincipal, 'No posee'),
         est?.texto || 'Sin medición',
         cleanTechnicalText(resolveElementParentDisplay(tab, todosElementosJerarquia))
       ];
@@ -1532,7 +1975,7 @@ export async function exportarInformeADocx({
     'Bancos de Condensadores',
     ['ID', 'Nombre', 'Capacidad (kVAR)', 'Tipo / Pasos', 'Tensión', 'Alimentado Por'],
     sBancos.map((b) => {
-      const dt = parseDt(b.datosTecnicos);
+      const dt = flattenDatosTecnicos(b.datosTecnicos);
       return [
         getElementCode(b, 'BANCO_CONDENSADOR'),
         cleanElementName(b.nombre, b.id, b.codigo),
@@ -1580,8 +2023,10 @@ export async function exportarInformeADocx({
       return { censo: c, calc };
     })
     .filter(({ censo, calc }) => {
+      const totalW = Number(calc?.totalWatts) || 0;
+      const totalKwh = Number(calc?.totalKwhMes) || 0;
       const itemsCount = Array.isArray(censo.items) ? censo.items.length : 0;
-      return (Number(calc?.totalKw) || 0) > 0 || itemsCount > 0;
+      return (totalW > 0 || totalKwh > 0) && itemsCount > 0;
     });
 
   if (censosConCarga.length > 0) {
@@ -1601,11 +2046,10 @@ export async function exportarInformeADocx({
     if (censoTable) bodyChildren.push(censoTable);
   }
 
-  // ==================== SECCIÓN 3: PLANO UNIFILAR (LANDSCAPE) ====================
+  // ==================== SECCIÓN 3: PLANO UNIFILAR ÚNICO (LANDSCAPE) ====================
   const landscapeChildren = [makeHeading1('3. Diagrama Unifilar General (Plano IE-01)')];
 
   if (diagramImg) {
-    // Máximo aprovechamiento en Carta Horizontal (~9.5in × 5.9in = 912 × 566 px a 96dpi)
     const fitted = fitDimensions(diagramImg.width, diagramImg.height, 912, 566);
     landscapeChildren.push(
       new Paragraph({
@@ -1644,32 +2088,6 @@ export async function exportarInformeADocx({
   );
   if (cajetinTable) landscapeChildren.push(cajetinTable);
 
-  // Hojas horizontales adicionales por rama independiente cuando hay >12 equipos y >=2 ramas
-  branchDiagrams.forEach((bd) => {
-    landscapeChildren.push(new Paragraph({ children: [new PageBreak()] }));
-    landscapeChildren.push(makeHeading2(bd.title));
-    const fittedB = fitDimensions(bd.img.width, bd.img.height, 912, 550);
-    landscapeChildren.push(
-      new Paragraph({
-        alignment: AlignmentType.CENTER,
-        spacing: { before: 60, after: 100 },
-        children: [
-          new ImageRun({
-            data: bd.img.data,
-            transformation: { width: fittedB.width, height: fittedB.height },
-            type: bd.img.type
-          })
-        ]
-      })
-    );
-    const branchCajetin = buildDataTable(
-      ['Empresa / Cliente', 'Proyecto', 'Plano', 'Fecha de Emisión', 'Escala'],
-      [[companyName, projectName, bd.title, cleanVal(fechaEmision), 'Zoom por Rama']],
-      [25, 27, 22, 14, 12]
-    );
-    if (branchCajetin) landscapeChildren.push(branchCajetin);
-  });
-
   // ==================== SECCIÓN 4: CIERRE Y ANEXO A (PORTRAIT) ====================
   const closingChildren = [];
 
@@ -1691,29 +2109,30 @@ export async function exportarInformeADocx({
 
   closingChildren.push(makeHeading1('4. Diagnóstico de Hallazgos y Sistema de Puesta a Tierra (SPT)'));
   const sevOrder = { ALTA: 0, CRITICA: 0, MEDIA: 1, INFO: 2 };
-  const sortedFindings = [...auditFindings].sort(
-    (a, b) => (sevOrder[a.severidad] ?? 9) - (sevOrder[b.severidad] ?? 9)
-  );
+  const sortedFindings = [...techFindingsOnly].sort((a, b) => {
+    const sDiff = (sevOrder[a.severidad] ?? 9) - (sevOrder[b.severidad] ?? 9);
+    if (sDiff !== 0) return sDiff;
+    return compareElementCodeNatural(a.codigo || '', b.codigo || '');
+  });
 
   closingChildren.push(makeHeading2('4.1 Registro de Hallazgos Técnicos'));
   if (sortedFindings.length > 0) {
     const findingsTable = buildDataTable(
-      ['Severidad', 'Equipo / ID', 'Categoría', 'Hallazgo y Detalle Técnico'],
+      ['Severidad', 'Equipo / ID', 'Categoría', 'Hallazgo Técnico Objetivo'],
       sortedFindings.map((f) => {
         const isHigh = f.severidad === 'ALTA' || f.severidad === 'CRITICA';
-        const isMed = f.severidad === 'MEDIA';
         return [
           {
             __cell: true,
-            text: f.severidad || 'INFO',
+            text: f.severidad || 'MEDIA',
             bold: true,
             align: AlignmentType.CENTER,
-            color: isHigh ? COLORS.SEV_HIGH_FG : (isMed ? COLORS.SEV_MED_FG : COLORS.SEV_INFO_FG),
-            bg: isHigh ? COLORS.SEV_HIGH_BG : (isMed ? COLORS.SEV_MED_BG : COLORS.SEV_INFO_BG)
+            color: isHigh ? COLORS.SEV_HIGH_FG : COLORS.SEV_MED_FG,
+            bg: isHigh ? COLORS.SEV_HIGH_BG : COLORS.SEV_MED_BG
           },
           `${f.equipo} [${f.codigo}]`,
           f.categoria || 'General',
-          cleanTechnicalText(f.descripcion || f.recomendacion)
+          cleanTechnicalText(f.detalle || f.descripcion)
         ];
       }),
       [13, 25, 18, 44]
@@ -1725,7 +2144,7 @@ export async function exportarInformeADocx({
         spacing: { after: 120 },
         children: [
           new TextRun({
-            text: 'No se detectaron hallazgos críticos o no conformidades relevantes en la vista filtrada.',
+            text: 'No se detectaron hallazgos críticos o no conformidades técnicas relevantes en la vista filtrada.',
             font: FONT_FAMILY,
             size: 20,
             color: COLORS.TEXT
@@ -1737,7 +2156,7 @@ export async function exportarInformeADocx({
 
   closingChildren.push(makeHeading2('4.2 Consolidado de Puesta a Tierra (SPT)'));
   const sortedSpt = [...sptConsolidatedRows].sort((a, b) =>
-    compareElementCodeNatural({ codigo: a.codigo, id: a.id }, { codigo: b.codigo, id: b.id })
+    compareElementCodeNatural(a.codigo || '', b.codigo || '')
   );
   if (sortedSpt.length > 0) {
     const sptTable = buildDataTable(
@@ -1770,12 +2189,12 @@ export async function exportarInformeADocx({
     );
   }
 
-  // 5. Observaciones de Campo y Plan de Recomendaciones
+  // 5. Observaciones de Campo y Plan de Acción Consolidado
   closingChildren.push(makeHeading1('5. Observaciones de Campo y Plan de Recomendaciones'));
   closingChildren.push(makeHeading2('5.1 Observaciones Registradas en Campo'));
   const realObservations = conclusionSummaryItems
     .filter((it) => !isEmptyObservation(it.observacion))
-    .sort((a, b) => compareElementCodeNatural({ codigo: a.codigo, id: a.id }, { codigo: b.codigo, id: b.id }));
+    .sort((a, b) => compareElementCodeNatural(a.codigo || '', b.codigo || ''));
 
   if (realObservations.length > 0) {
     const obsTable = buildDataTable(
@@ -1805,27 +2224,53 @@ export async function exportarInformeADocx({
     );
   }
 
-  closingChildren.push(makeHeading2('5.2 Recomendaciones de Ingeniería'));
+  closingChildren.push(makeHeading2('5.2 Plan de Acción y Recomendaciones'));
   if (activeRecommendations.length > 0) {
+    const groupedMap = new Map();
+    activeRecommendations.forEach((r) => {
+      const prio = String(r.prioridad || 'MEDIA').toUpperCase();
+      const recTxt = cleanTechnicalText(r.recomendacion, '');
+      if (!recTxt) return;
+      const key = `${prio}::${recTxt.toLowerCase()}`;
+      if (!groupedMap.has(key)) {
+        groupedMap.set(key, {
+          prioridad: prio,
+          recomendacion: recTxt,
+          equipos: [],
+          codigos: []
+        });
+      }
+      const entry = groupedMap.get(key);
+      const areaLabel = cleanTechnicalText(r.equipo || r.area, 'General');
+      if (!entry.equipos.includes(areaLabel)) entry.equipos.push(areaLabel);
+      if (r.codigo && !entry.codigos.includes(r.codigo)) entry.codigos.push(r.codigo);
+    });
+
+    const consolidatedRecs = Array.from(groupedMap.values()).sort((a, b) => {
+      const pDiff = (sevOrder[a.prioridad] ?? 9) - (sevOrder[b.prioridad] ?? 9);
+      if (pDiff !== 0) return pDiff;
+      return compareElementCodeNatural(a.codigos[0] || '', b.codigos[0] || '');
+    });
+
     const recTable = buildDataTable(
-      ['#', 'Prioridad', 'Área / Equipo', 'Recomendación Técnica'],
-      activeRecommendations.map((r, idx) => {
-        const prio = r.prioridad || (idx === 0 && hallazgosCount > 0 ? 'ALTA' : 'MEDIA');
+      ['#', 'Prioridad', 'Acción / Recomendación Técnica', 'Equipos Aplicables'],
+      consolidatedRecs.map((g, idx) => {
+        const isHigh = g.prioridad === 'ALTA' || g.prioridad === 'CRITICA';
         return [
           { __cell: true, text: String(idx + 1), bold: true, align: AlignmentType.CENTER },
           {
             __cell: true,
-            text: prio,
+            text: g.prioridad,
             bold: true,
             align: AlignmentType.CENTER,
-            color: prio === 'ALTA' ? COLORS.SEV_HIGH_FG : COLORS.SEV_MED_FG,
-            bg: prio === 'ALTA' ? COLORS.SEV_HIGH_BG : COLORS.SEV_MED_BG
+            color: isHigh ? COLORS.SEV_HIGH_FG : COLORS.SEV_MED_FG,
+            bg: isHigh ? COLORS.SEV_HIGH_BG : COLORS.SEV_MED_BG
           },
-          r.area || 'General',
-          cleanTechnicalText(r.recomendacion)
+          g.recomendacion,
+          g.equipos.join(', ')
         ];
       }),
-      [7, 13, 28, 52]
+      [6, 12, 46, 36]
     );
     if (recTable) closingChildren.push(recTable);
   }
@@ -1842,8 +2287,8 @@ export async function exportarInformeADocx({
           tableHeader: true,
           cantSplit: true,
           children: [
-            makeCell('POR LA FIRMA DE INGENIERÍA (SELECTRIC)', { bold: true, color: COLORS.BG_WHITE, bg: COLORS.PRIMARY, size: 18, widthPct: 50, align: AlignmentType.CENTER }),
-            makeCell(`POR EL CLIENTE (${companyName.toUpperCase()})`, { bold: true, color: COLORS.BG_WHITE, bg: COLORS.PRIMARY, size: 18, widthPct: 50, align: AlignmentType.CENTER })
+            makeCell('POR LA FIRMA DE INGENIERÍA (SELECTRIC)', { bold: true, color: COLORS.BG_WHITE, bg: COLORS.PRIMARY, size: 17, widthPct: 50, align: AlignmentType.CENTER }),
+            makeCell(`POR EL CLIENTE (${companyName.toUpperCase()})`, { bold: true, color: COLORS.BG_WHITE, bg: COLORS.PRIMARY, size: 17, widthPct: 50, align: AlignmentType.CENTER })
           ]
         }),
         new TableRow({
@@ -1852,7 +2297,7 @@ export async function exportarInformeADocx({
             makeCell('', {
               widthPct: 50,
               children: [
-                new Paragraph({ spacing: { before: 700, after: 40 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: '________________________________________', font: FONT_FAMILY, size: 18, color: COLORS.SLATE })] }),
+                new Paragraph({ spacing: { before: 650, after: 40 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: '________________________________________', font: FONT_FAMILY, size: 18, color: COLORS.SLATE })] }),
                 new Paragraph({ spacing: { after: 20 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: cleanVal(responsableNombre), font: FONT_FAMILY, size: 19, bold: true, color: COLORS.PRIMARY })] }),
                 new Paragraph({ spacing: { after: 40 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Ingeniero Responsable / Inspector', font: FONT_FAMILY, size: 17, color: COLORS.MUTED })] })
               ]
@@ -1860,7 +2305,7 @@ export async function exportarInformeADocx({
             makeCell('', {
               widthPct: 50,
               children: [
-                new Paragraph({ spacing: { before: 700, after: 40 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: '________________________________________', font: FONT_FAMILY, size: 18, color: COLORS.SLATE })] }),
+                new Paragraph({ spacing: { before: 650, after: 40 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: '________________________________________', font: FONT_FAMILY, size: 18, color: COLORS.SLATE })] }),
                 new Paragraph({ spacing: { after: 20 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Representante Autorizado / Cliente', font: FONT_FAMILY, size: 19, bold: true, color: COLORS.PRIMARY })] }),
                 new Paragraph({ spacing: { after: 40 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: `Fecha de Recepción: ____ / ____ / ${currentYear || new Date().getFullYear()}`, font: FONT_FAMILY, size: 17, color: COLORS.MUTED })] })
               ]
@@ -1887,10 +2332,10 @@ export async function exportarInformeADocx({
   const LETTER_W = convertInchesToTwip(8.5);
   const LETTER_H = convertInchesToTwip(11);
   const PORTRAIT_MARGINS = {
-    top: convertInchesToTwip(0.75),
-    bottom: convertInchesToTwip(0.75),
-    left: convertInchesToTwip(0.7),
-    right: convertInchesToTwip(0.7)
+    top: convertInchesToTwip(0.65),
+    bottom: convertInchesToTwip(0.65),
+    left: convertInchesToTwip(0.6),
+    right: convertInchesToTwip(0.6)
   };
   const LANDSCAPE_MARGINS = {
     top: convertInchesToTwip(0.6),
@@ -1913,7 +2358,7 @@ export async function exportarInformeADocx({
             color: COLORS.TEXT
           },
           paragraph: {
-            spacing: { after: 100, line: 264 }
+            spacing: { after: 90, line: 256 }
           }
         },
         heading1: {
@@ -1925,7 +2370,7 @@ export async function exportarInformeADocx({
           },
           paragraph: {
             keepNext: true,
-            spacing: { before: 240, after: 120 }
+            spacing: { before: 220, after: 110 }
           }
         },
         heading2: {
@@ -1937,19 +2382,19 @@ export async function exportarInformeADocx({
           },
           paragraph: {
             keepNext: true,
-            spacing: { before: 180, after: 90 }
+            spacing: { before: 160, after: 80 }
           }
         },
         heading3: {
           run: {
             font: FONT_FAMILY,
-            size: 20,
+            size: 19,
             bold: true,
             color: COLORS.ACCENT
           },
           paragraph: {
             keepNext: true,
-            spacing: { before: 140, after: 70 }
+            spacing: { before: 120, after: 60 }
           }
         }
       }
@@ -1961,8 +2406,8 @@ export async function exportarInformeADocx({
           page: {
             size: { width: LETTER_W, height: LETTER_H, orientation: PageOrientation.PORTRAIT },
             margin: {
-              top: convertInchesToTwip(0.9),
-              bottom: convertInchesToTwip(0.9),
+              top: convertInchesToTwip(0.85),
+              bottom: convertInchesToTwip(0.85),
               left: convertInchesToTwip(0.85),
               right: convertInchesToTwip(0.85)
             }
