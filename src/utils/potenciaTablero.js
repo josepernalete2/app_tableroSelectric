@@ -127,6 +127,16 @@ export const calcularPotenciaEstimadaTablero = (tablero) => {
 
   if (Array.isArray(circuits) && circuits.length > 0) {
     circuits.forEach((c) => {
+      if (Array.isArray(c.censoItems) && c.censoItems.length > 0) {
+        const censoWatts = c.censoItems.reduce(
+          (acc, it) => acc + ((parseFloat(it?.cantidad) || 0) * (parseFloat(it?.watts) || 0)),
+          0
+        );
+        if (censoWatts > 0) {
+          sumaWatts += censoWatts;
+          return;
+        }
+      }
       const w = parseFloat(c.potenciaWatts || c.ficha?.potenciaWatts || 0);
       if (w > 0) sumaWatts += w;
     });

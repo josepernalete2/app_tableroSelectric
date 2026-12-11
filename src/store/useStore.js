@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import localforage from 'localforage';
 import { API_BASE_URL } from '../utils/api.js';
 import { cleanTipoElemento, enviarElementoDirectoAlServidor, fetchWithTimeout, DEFAULT_REQUEST_TIMEOUT_MS, readResponsePayload, registrarEmpresaApi, stripAllImagePayloads } from '../utils/syncService.js';
+import { calcularCensoCarga } from '../utils/calculoCensoCarga.js';
 
 // Configurar localforage
 localforage.config({
@@ -5149,6 +5150,90 @@ export const useStore = create(
         });
 
         return { ok: true, censo: updatedItem };
+      },
+
+      syncCircuitoItemsToCensoCarga: (proyectoId, payload = {}) => {
+        if (!proyectoId) return { ok: false };
+        const {
+          tableroId,
+          tableroNombre = 'Tablero Eléctrico',
+          tableroUbicacion = 'General',
+          circuitoId,
+          polosLabel = '',
+          censoItems = []
+        } = payload;
+
+        if (!tableroId || !circuitoId) return { ok: false };
+
+        const incomingItems = Array.isArray(censoItems)
+          ? censoItems.filter((it) => it && String(it.nombre || '').trim() !== '')
+          : [];
+
+        const { companies, createCensoCarga, updateCensoCarga } = get();
+        let proyecto = null;
+        for (const c of companies || []) {
+          const found = (c.proyectos || []).find((p) => p.id === proyectoId);
+          if (found) {
+            proyecto = found;
+            break;
+          }
+        }
+        if (!proyecto) return { ok: false };
+
+        const censos = Array.isArray(proyecto.censosCarga) ? proyecto.censosCarga : [];
+        let targetCenso =
+          censos.find((c) => c && c.tableroId && String(c.tableroId) === String(tableroId)) ||
+          censos.find((c) => c && !c.deletedAt) ||
+          censos[0] ||
+          null;
+
+        if (!targetCenso) {
+          if (incomingItems.length === 0) return { ok: true, skipped: true };
+          const created = createCensoCarga(proyectoId, {
+            nombre: 'CENSO GENERAL DE CARGA',
+            perfil: 'COMERCIAL',
+            items: []
+          });
+          targetCenso = created?.censo || null;
+        }
+
+        if (!targetCenso) return { ok: false };
+
+        let existingItems = targetCenso.items;
+        if (typeof existingItems === 'string') {
+          try { existingItems = JSON.parse(existingItems); } catch { existingItems = []; }
+        }
+        existingItems = Array.isArray(existingItems) ? existingItems : [];
+
+        // Conservar intactos ítems manuales y de otros tableros/circuitos
+        const preservedItems = existingItems.filter(
+          (it) => !(String(it?.origenTableroId || '') === String(tableroId) && String(it?.origenCircuitoId || '') === String(circuitoId))
+        );
+
+        const mappedNewItems = incomingItems.map((it, idx) => ({
+          id: it.id || `ci_tab_${tableroId}_${circuitoId}_${idx}`,
+          catalogoSlug: it.catalogoSlug || '',
+          nombre: String(it.nombre || '').trim(),
+          categoria: it.categoria || 'General',
+          area: String(it.area || '').trim() || String(tableroUbicacion || 'General').trim() || 'General',
+          cantidad: Math.max(1, Number(it.cantidad) || 1),
+          watts: Math.max(0, Number(it.watts) || 0),
+          horasDia: Math.max(0, Number(it.horasDia) || 0),
+          diasMes: Number(it.diasMes) > 0 ? Number(it.diasMes) : (Number(targetCenso.diasMes) || 30),
+          incluirEnRespaldo: it.incluirEnRespaldo !== false,
+          origen: 'TABLERO',
+          origenTableroId: tableroId,
+          origenTableroNombre: tableroNombre,
+          origenCircuitoId: circuitoId,
+          origenPolos: polosLabel
+        }));
+
+        const nextItems = [...preservedItems, ...mappedNewItems];
+        const resumenCalculado = calcularCensoCarga({ ...targetCenso, items: nextItems });
+        return updateCensoCarga(proyectoId, targetCenso.id, {
+          items: nextItems,
+          resumenCalculado
+        });
       },
 
       deleteCensoCarga: (proyectoId, censoId) => {

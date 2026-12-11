@@ -18,6 +18,7 @@ import {
 import useStore from '../store/useStore';
 import { useConfirm } from '../context/ConfirmContext';
 import { calcularCensoCarga } from '../utils/calculoCensoCarga';
+import { resolveCatalogoArtefactos, buildCatalogoArtefactosOptions } from '../utils/universalLists';
 import CustomCombobox from './CustomCombobox';
 import ModalCatalogoCenso from './ModalCatalogoCenso';
 
@@ -84,12 +85,13 @@ export default function CensoCargaComponent({ censoData, proyectoId, readOnly = 
 
   useEffect(() => {
     if (!censoData?.id) return;
-    if (hydratedIdRef.current !== censoData.id) {
-      hydratedIdRef.current = censoData.id;
+    const incomingSig = `${censoData.id}__${censoData.version || 0}__${censoData.updatedAt || ''}`;
+    if (hydratedIdRef.current !== incomingSig && saveState !== 'SAVING') {
+      hydratedIdRef.current = incomingSig;
       setLocalCenso(censoData);
       setSaveState('SAVED');
     }
-  }, [censoData]);
+  }, [censoData, saveState]);
 
   // Cálculos en tiempo real con useMemo
   const calculo = useMemo(() => calcularCensoCarga(localCenso), [localCenso]);
@@ -152,25 +154,26 @@ export default function CensoCargaComponent({ censoData, proyectoId, readOnly = 
     });
   };
 
-  // Opciones filtradas del catálogo para CustomCombobox
-  const catalogoOpciones = useMemo(() => {
-    return (catalogoArtefactos || [])
-      .filter((a) => catFiltro === 'TODAS' || a.categoria === catFiltro)
-      .map((a) => ({
-        value: a.nombre,
-        label: `${a.nombre} · ${a.watts} W · ${a.horasDia} h/día`
-      }));
-  }, [catalogoArtefactos, catFiltro]);
+  // Catálogo efectivo (BD + fallback local) y opciones universales agrupadas por categoría
+  const catalogoEfectivo = useMemo(
+    () => resolveCatalogoArtefactos(catalogoArtefactos),
+    [catalogoArtefactos]
+  );
+
+  const catalogoOpciones = useMemo(
+    () => buildCatalogoArtefactosOptions(catalogoArtefactos, catFiltro),
+    [catalogoArtefactos, catFiltro]
+  );
 
   const exactCatalogMatch = useMemo(() => {
     const q = quickNombre.trim().toLowerCase();
     if (!q) return null;
-    return (catalogoArtefactos || []).find((a) => String(a.nombre || '').trim().toLowerCase() === q) || null;
-  }, [catalogoArtefactos, quickNombre]);
+    return catalogoEfectivo.find((a) => String(a.nombre || '').trim().toLowerCase() === q) || null;
+  }, [catalogoEfectivo, quickNombre]);
 
   const handleSelectCatalogItem = (val) => {
     setQuickNombre(val);
-    const match = (catalogoArtefactos || []).find(
+    const match = catalogoEfectivo.find(
       (a) => String(a.nombre || '').trim().toLowerCase() === String(val || '').trim().toLowerCase()
     );
     if (match) {
@@ -556,7 +559,9 @@ export default function CensoCargaComponent({ censoData, proyectoId, readOnly = 
               <CustomCombobox
                 value={quickNombre}
                 onChange={handleSelectCatalogItem}
+                category="censo_artefactos"
                 allowCustom={true}
+                sortMode="none"
                 options={catalogoOpciones}
                 placeholder="Ej. Aire 18, bombillo, horno..."
               />
@@ -640,6 +645,7 @@ export default function CensoCargaComponent({ censoData, proyectoId, readOnly = 
                 value={quickArea}
                 onChange={(val) => setQuickArea(val)}
                 category="censo_areas"
+                sortMode="alpha"
                 defaultOptions={areasUsadas}
                 placeholder="Ej. Recepción"
               />
@@ -726,6 +732,11 @@ export default function CensoCargaComponent({ censoData, proyectoId, readOnly = 
                     <td className="p-3 min-w-[180px]">
                       <div className="font-semibold text-slate-100">{item.nombre}</div>
                       <div className="text-[10px] text-amber-400/90 font-mono mt-0.5">{item.area || 'General'}</div>
+                      {item.origenTableroNombre && (
+                        <div className="text-[9.5px] text-sky-400 font-mono mt-0.5 flex items-center gap-1">
+                          <span>⚡ {item.origenTableroNombre}{item.origenPolos ? ` · Polo ${item.origenPolos}` : ''}</span>
+                        </div>
+                      )}
                     </td>
                     <td className="p-2 text-center">
                       {readOnly ? (

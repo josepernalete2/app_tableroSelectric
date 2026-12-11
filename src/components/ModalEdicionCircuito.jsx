@@ -33,7 +33,59 @@ import { validatePoleOccupancy, getRequiredPoles } from '../utils/poleValidation
 import { useConfirm } from '../context/ConfirmContext';
 import DualPhotoUploader from './DualPhotoUploader';
 import ModalCrearElementoPendiente from './ModalCrearElementoPendiente';
+import CensoArtefactosEditor from './CensoArtefactosEditor';
+import { calcularCensoCarga } from '../utils/calculoCensoCarga';
 import useStore, { getElementCode, getSimpleElementCode, assignSimpleHierarchyCodes, cleanElementName } from '../store/useStore';
+
+const hydrateCensoItemsFromCircuit = (circuitData, defaultArea = 'General') => {
+  if (!circuitData) return [];
+  const fallbackArea = String(defaultArea || 'General').trim() || 'General';
+  const rawSource = Array.isArray(circuitData.censoItems) && circuitData.censoItems.length > 0
+    ? circuitData.censoItems
+    : (Array.isArray(circuitData.elementosConectados) && circuitData.elementosConectados.length > 0
+        ? circuitData.elementosConectados
+        : (Array.isArray(circuitData.destinos) ? circuitData.destinos : [])
+      ).filter((i) => i && i.esArtefacto);
+
+  if (!Array.isArray(rawSource) || rawSource.length === 0) return [];
+
+  const normalized = rawSource
+    .filter((i) => i && String(i.nombre || '').trim() !== '')
+    .map((item, idx) => ({
+      id: item.id || `ci_init_${Date.now()}_${idx}`,
+      esArtefacto: true,
+      tipo: 'ARTEFACTO',
+      codigo: item.codigo || '',
+      catalogoSlug: item.catalogoSlug || '',
+      nombre: String(item.nombre || '').trim(),
+      categoria: item.categoria || 'General',
+      area: String(item.area || '').trim() || fallbackArea,
+      cantidad: item.cantidad !== undefined && item.cantidad !== null && item.cantidad !== '' ? Number(item.cantidad) : 1,
+      watts: item.watts !== undefined && item.watts !== null && item.watts !== '' ? item.watts : '',
+      horasDia: item.horasDia !== undefined && item.horasDia !== null && item.horasDia !== '' ? item.horasDia : 8,
+      diasMes: item.diasMes !== undefined && item.diasMes !== null && item.diasMes !== '' ? item.diasMes : 30,
+      incluirEnRespaldo: item.incluirEnRespaldo !== false
+    }));
+
+  const calc = calcularCensoCarga({ items: normalized, diasMes: 30 });
+  return calc.itemsCalculados.map((it, idx) => ({
+    ...it,
+    watts: normalized[idx]?.watts === '' ? '' : it.watts,
+    diasMes: Number(normalized[idx]?.diasMes) > 0 ? Number(normalized[idx].diasMes) : 30
+  }));
+};
+
+const buildCensoSummaryText = (items = []) => {
+  if (!Array.isArray(items) || items.length === 0) return '';
+  return items
+    .filter((i) => i && String(i.nombre || '').trim())
+    .map((i) => {
+      const qty = Number(i.cantidad) || 1;
+      const nm = String(i.nombre || '').trim();
+      return qty > 1 ? `${qty}× ${nm}` : nm;
+    })
+    .join(' + ');
+};
 
 const normalizeText = (str) => {
   if (typeof str !== 'string' || !str) return str || '';
@@ -301,6 +353,8 @@ export const ModalEdicionCircuito = ({
     }
     return items;
   });
+  const defaultCensoArea = String(parentElement?.ubicacion || 'General').trim() || 'General';
+  const [censoItems, setCensoItems] = useState(() => hydrateCensoItemsFromCircuit(circuitData, defaultCensoArea));
   const [nuevoArtefactoInput, setNuevoArtefactoInput] = useState('');
   const [equipoAAgregarId, setEquipoAAgregarId] = useState('');
   const [isCreatingNewProvisional, setIsCreatingNewProvisional] = useState(() => {
@@ -482,6 +536,7 @@ export const ModalEdicionCircuito = ({
       setAlimentaOtro(false);
       setIsCreatingNewProvisional(false);
       setProvisionalCustomName('');
+      setCensoItems([]);
       onSave(circuitData.id, null, targetPoles);
       showToast(`Circuito en polo(s) [${polesStr}] eliminado y restablecido a reserva`, 'info');
       onClose();
@@ -537,7 +592,10 @@ export const ModalEdicionCircuito = ({
       const initialPotencia = circuitData.ficha?.potenciaWatts || circuitData.potenciaWatts || circuitData.watts || safeCircuitPotencia || '';
       setInitialDesc(initialDesc);
       setDescArtefacto(initialDesc);
-      setPotenciaWatts(initialPotencia);
+      const hydratedCenso = hydrateCensoItemsFromCircuit(circuitData, parentElement?.ubicacion || 'General');
+      setCensoItems(hydratedCenso);
+      const hydratedCensoWatts = hydratedCenso.reduce((acc, it) => acc + ((Number(it.cantidad) || 0) * (Number(it.watts) || 0)), 0);
+      setPotenciaWatts(hydratedCensoWatts > 0 ? String(Math.round(hydratedCensoWatts * 100) / 100) : initialPotencia);
 
       // 4. Fotografía de evidencia
       const initialFoto = circuitData.fotografia || circuitData.foto || null;
@@ -912,10 +970,32 @@ export const ModalEdicionCircuito = ({
     const isReservaOEstadoLibre = finalEstado === 'RESERVA' || finalEstado === 'DISPONIBLE';
     const isArtefactoMode = (extra.tipoDestino || tipoDestinoVal) === 'ARTEFACTO';
 
+    const enrichedCensoItems = (!isReservaOEstadoLibre && isArtefactoMode && Array.isArray(censoItems) && censoItems.length > 0)
+      ? calcularCensoCarga({ items: censoItems, diasMes: 30 }).itemsCalculados.map((it) => ({
+          id: it.id,
+          esArtefacto: true,
+          tipo: 'ARTEFACTO',
+          codigo: '',
+          catalogoSlug: it.catalogoSlug || '',
+          nombre: it.nombre,
+          categoria: it.categoria || 'General',
+          area: it.area || defaultCensoArea,
+          cantidad: it.cantidad,
+          watts: it.watts,
+          horasDia: it.horasDia,
+          diasMes: Number(it.diasMes) > 0 ? Number(it.diasMes) : (Number(it.diasMesEfectivos) || 30),
+          cargaTotalW: it.cargaTotalW,
+          horasMes: it.horasMes,
+          kwhDia: it.kwhDia,
+          kwhMes: it.kwhMes,
+          incluirEnRespaldo: it.incluirEnRespaldo !== false
+        }))
+      : [];
+
     let finalElementosConectados = isReservaOEstadoLibre
       ? []
       : isArtefactoMode
-        ? elementosConectados.filter((item) => item && item.esArtefacto)
+        ? (enrichedCensoItems.length > 0 ? enrichedCensoItems : elementosConectados.filter((item) => item && item.esArtefacto))
         : [...elementosConectados];
     let finalTipoDestino = tipoDestinoVal || selectedTipoElementoDestino || 'SUB_TABLERO';
     let finalDestinoId = isArtefactoMode
@@ -960,11 +1040,19 @@ export const ModalEdicionCircuito = ({
       finalTipoDestino = 'SUB_TABLERO_PENDIENTE';
     }
 
-    const summaryFromList = finalElementosConectados.length > 0
-      ? finalElementosConectados.map((item) => (item.codigo ? `${item.nombre} (${item.codigo})` : item.nombre)).join(' + ')
-      : '';
+    const summaryFromList = isArtefactoMode && enrichedCensoItems.length > 0
+      ? buildCensoSummaryText(enrichedCensoItems)
+      : (finalElementosConectados.length > 0
+          ? finalElementosConectados.map((item) => (item.codigo ? `${item.nombre} (${item.codigo})` : item.nombre)).join(' + ')
+          : '');
 
-    const finalEquipo = normalizeText(summaryFromList || equipoName || extra.equipo || provisionalCustomName || rotulo || 'EQUIPO DE POTENCIA');
+    const manualArtefactoOverride = isArtefactoMode && extra.manualEquipoName ? extra.manualEquipoName : '';
+    const finalEquipo = normalizeText(manualArtefactoOverride || summaryFromList || equipoName || extra.equipo || provisionalCustomName || rotulo || 'EQUIPO DE POTENCIA');
+
+    const totalWattsFromCenso = enrichedCensoItems.reduce((acc, it) => acc + (Number(it.cargaTotalW) || 0), 0);
+    const resolvedPotenciaWatts = isReservaOEstadoLibre
+      ? null
+      : (totalWattsFromCenso > 0 ? totalWattsFromCenso : (potenciaWatts ? parseFloat(potenciaWatts) : null));
 
     if (isTablero && !validation.isValid && validation.conflicts && validation.conflicts.length > 0) {
       validation.conflicts.forEach(conf => {
@@ -994,6 +1082,8 @@ export const ModalEdicionCircuito = ({
       equipo: finalEquipo,
       elementosConectados: finalElementosConectados,
       destinos: finalElementosConectados,
+      censoItems: enrichedCensoItems,
+      potenciaWatts: resolvedPotenciaWatts,
       tipoDestino: extra.tipoDestino || finalTipoDestino,
       vinculadoId: finalDestinoId,
       elementoDestinoId: finalDestinoId,
@@ -1014,7 +1104,7 @@ export const ModalEdicionCircuito = ({
       estado: extra.estado || estado,
       ficha: {
         descripcion: descArtefacto,
-        potenciaWatts: potenciaWatts ? parseFloat(potenciaWatts) : null,
+        potenciaWatts: resolvedPotenciaWatts,
       },
       fotografia: fotoUrl,
       detallesTecnicos: {
@@ -1049,18 +1139,22 @@ export const ModalEdicionCircuito = ({
 
   const handleSaveArtefacto = () => {
     const typedName = normalizeText(nombreArtefacto || '');
-    const artefactosOnly = elementosConectados.filter((i) => i && i.esArtefacto);
-    if (estado !== 'RESERVA' && typedName && artefactosOnly.length === 0) {
+    const censoSummary = normalizeText(buildCensoSummaryText(censoItems));
+    const hasCenso = Array.isArray(censoItems) && censoItems.length > 0;
+    const isManualDistinct = Boolean(typedName && typedName !== censoSummary && typedName !== 'RESERVA' && typedName !== 'DISPONIBLE');
+
+    if (estado !== 'RESERVA' && typedName && !hasCenso) {
       handleSaveEquipment(typedName, 'ARTEFACTO', { tipoDestino: 'ARTEFACTO', vinculadoId: null, elementoDestinoId: null });
       return;
     }
-    const finalName = artefactosOnly.length > 0
-      ? artefactosOnly.map((i) => i.nombre).join(' + ')
-      : (typedName || (estado === 'RESERVA' ? 'RESERVA' : 'CARGA DIRECTA'));
+    const finalName = isManualDistinct
+      ? typedName
+      : (hasCenso ? censoSummary : (typedName || (estado === 'RESERVA' ? 'RESERVA' : 'CARGA DIRECTA')));
     handleSaveEquipment(finalName, estado === 'RESERVA' ? 'RESERVA' : 'ARTEFACTO', {
       tipoDestino: estado === 'RESERVA' ? 'RESERVA' : 'ARTEFACTO',
       vinculadoId: null,
-      elementoDestinoId: null
+      elementoDestinoId: null,
+      manualEquipoName: isManualDistinct ? typedName : ''
     });
   };
 
@@ -1292,7 +1386,7 @@ export const ModalEdicionCircuito = ({
       />
 
       <div 
-        className="relative w-full max-w-lg bg-slate-900 rounded-2xl shadow-2xl border border-slate-800 overflow-hidden flex flex-col max-h-[90vh] text-slate-100 font-sans"
+        className={`relative w-full ${isTablero && step === 'FORMULARIO_ARTEFACTO' ? 'max-w-5xl' : 'max-w-lg'} bg-slate-900 rounded-2xl shadow-2xl border border-slate-800 overflow-hidden flex flex-col max-h-[90vh] text-slate-100 font-sans transition-all duration-200`}
         onClick={(e) => e.stopPropagation()}
       >
         
@@ -1634,7 +1728,23 @@ export const ModalEdicionCircuito = ({
               </div>
 
               <div className="space-y-4">
-                {renderArtefactosSection()}
+                <CensoArtefactosEditor
+                  items={censoItems}
+                  defaultArea={defaultCensoArea}
+                  title="Artefactos / Cargas Alimentadas (Censo de Carga)"
+                  onChange={(nextItems, nextCalc) => {
+                    setCensoItems(nextItems);
+                    setElementosConectados((prev) => [
+                      ...(prev || []).filter((i) => i && !i.esArtefacto),
+                      ...nextItems
+                    ]);
+                    if (nextCalc && nextCalc.totalWatts > 0) {
+                      setPotenciaWatts(String(nextCalc.totalWatts));
+                    } else if (nextItems.length === 0) {
+                      setPotenciaWatts('');
+                    }
+                  }}
+                />
 
                 <div>
                   <label className="block text-xs font-bold text-slate-300 mb-1">
@@ -1704,9 +1814,16 @@ export const ModalEdicionCircuito = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
-                    Potencia Estimada (Watts)
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-slate-300">
+                      Potencia Estimada (Watts)
+                    </label>
+                    {censoItems.length > 0 && Number(potenciaWatts) > 0 && (
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                        AUTO — Censo
+                      </span>
+                    )}
+                  </div>
                   <input
                     type="number"
                     value={potenciaWatts}

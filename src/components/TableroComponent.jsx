@@ -73,6 +73,7 @@ export const TableroComponent = ({ tableroData, onUpdateTablero, readOnly }) => 
     updateTableroAlimentador, 
     addElementoUnifilar,
     registrarConflictoCircuito,
+    syncCircuitoItemsToCensoCarga,
     showToast,
     setPanelConflictosOpen,
     user
@@ -850,14 +851,21 @@ export const TableroComponent = ({ tableroData, onUpdateTablero, readOnly }) => 
 
     let currentCircuits = [...(tableroData.circuits || [])];
 
+    let syncCircuitoId = circuitId;
+    let syncPolosLabel = Array.isArray(circuitPoles) && circuitPoles.length > 0 ? circuitPoles.join(', ') : '';
+    let syncItems = [];
+
     if (updatedFields === null) {
       // CIRUGÍA EXACTA: Eliminar ÚNICAMENTE el circuito o polos seleccionados
       const targetInNormalized = normalizedCircuits.find(c => c.id === circuitId);
       const targetInCurrent = currentCircuits.find(c => c.id === circuitId);
+      syncCircuitoId = targetInCurrent?.id || targetInNormalized?.id || circuitId;
       
       const targetPoleList = Array.isArray(circuitPoles) && circuitPoles.length > 0
         ? circuitPoles
         : (targetInNormalized?.poles || targetInCurrent?.poles || (String(circuitId).startsWith('auto_') ? [parseInt(String(circuitId).replace('auto_', ''), 10)] : []));
+      syncPolosLabel = targetPoleList.join(', ');
+      syncItems = [];
 
       const isAuto = !circuitId || String(circuitId).startsWith('auto_');
 
@@ -907,11 +915,27 @@ export const TableroComponent = ({ tableroData, onUpdateTablero, readOnly }) => 
         posicionPolo: Math.min(...targetPoles)
       };
 
+      syncCircuitoId = persistentId;
+      syncPolosLabel = targetPoles.join(', ');
+      const isLibre = savedCircuit.estado === 'RESERVA' || savedCircuit.estado === 'DISPONIBLE';
+      syncItems = !isLibre && Array.isArray(savedCircuit.censoItems) ? savedCircuit.censoItems : [];
+
       currentCircuits = [...otherCircuits, savedCircuit];
       newData.circuits = currentCircuits;
     }
 
     onUpdateTablero(newData);
+
+    if (projId && tableroData?.id && syncCircuitoId && syncCircuitoItemsToCensoCarga) {
+      syncCircuitoItemsToCensoCarga(projId, {
+        tableroId: tableroData.id,
+        tableroNombre: tableroData.nombre || 'Tablero Eléctrico',
+        tableroUbicacion: tableroData.ubicacion || tableroData.datosTecnicos?.ubicacion || 'General',
+        circuitoId: syncCircuitoId,
+        polosLabel: syncPolosLabel,
+        censoItems: syncItems
+      });
+    }
   };
 
   // Group a pole with the next pole on the same side (maximum 3 poles)
@@ -2486,7 +2510,14 @@ export const TableroComponent = ({ tableroData, onUpdateTablero, readOnly }) => 
         onSave={saveCircuitFromModal}
         elementosCreados={todosElementosCreados}
         proyectoId={tableroData?.proyectoId}
-        parentElement={tableroData ? { id: tableroData.id, nombre: tableroData.nombre, proyectoId: tableroData.proyectoId, empresaId: tableroData.empresaId } : null}
+        parentElement={tableroData ? {
+          id: tableroData.id,
+          nombre: tableroData.nombre,
+          ubicacion: tableroData.ubicacion || tableroData.datosTecnicos?.ubicacion || '',
+          codigo: tableroData.codigo || tableroData.datosTecnicos?.codigo || '',
+          proyectoId: tableroData.proyectoId,
+          empresaId: tableroData.empresaId
+        } : null}
       />
 
       {/* Botón flotante para exportar a PDF (no-print) */}

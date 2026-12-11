@@ -8,6 +8,8 @@
  * - Alias de búsqueda tolerantes (comas/puntos decimales, tildes, miles)
  */
 
+import catalogoCensoFallback from '../../prisma/data/catalogo_censo_carga.json';
+
 const SPECIAL_END_VALUES = new Set([
   'N/A',
   'NA',
@@ -540,3 +542,61 @@ export const UNIVERSAL_CONEXIONES_TRAFO = sortOptionsByMode([
   'YNd11 (ESTRELLA CON NEUTRO - DELTA)',
   'DELTA ABIERTA'
 ], 'alpha');
+
+// ============================================================================
+// 5. CATÁLOGO UNIVERSAL DE ARTEFACTOS DEL CENSO DE CARGA (BD + FALLBACK LOCAL)
+// ============================================================================
+export const UNIVERSAL_CATALOGO_ARTEFACTOS_BASE = Array.isArray(catalogoCensoFallback?.artefactos)
+  ? catalogoCensoFallback.artefactos
+  : [];
+
+/**
+ * Devuelve la lista efectiva de artefactos (priorizando los de PostgreSQL del store
+ * y usando el catálogo base local de 251 artefactos si aún no se hidrata o está offline).
+ */
+export function resolveCatalogoArtefactos(catalogoStore = []) {
+  if (Array.isArray(catalogoStore) && catalogoStore.length > 0) {
+    return catalogoStore;
+  }
+  return UNIVERSAL_CATALOGO_ARTEFACTOS_BASE;
+}
+
+/**
+ * Construye las opciones agrupadas por categoría y ordenadas A → Z para CustomCombobox
+ * usando el formato universal { value, label, group, subtitle, searchAliases }.
+ */
+export function buildCatalogoArtefactosOptions(catalogoStore = [], catFiltro = 'TODAS') {
+  const source = resolveCatalogoArtefactos(catalogoStore);
+  const filtered = source.filter(
+    (a) => a && a.nombre && (catFiltro === 'TODAS' || a.categoria === catFiltro)
+  );
+
+  // Ordenar primero por categoría A → Z para que los encabezados sticky aparezcan en orden alfabético
+  const sortedByCat = [...filtered].sort((a, b) => {
+    const catCmp = String(a.categoria || 'General').localeCompare(
+      String(b.categoria || 'General'),
+      'es',
+      { numeric: true, sensitivity: 'base' }
+    );
+    if (catCmp !== 0) return catCmp;
+    return String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es', {
+      numeric: true,
+      sensitivity: 'base'
+    });
+  });
+
+  const mapped = sortedByCat.map((a) => ({
+    value: a.nombre,
+    label: a.nombre,
+    group: a.categoria || 'General',
+    subtitle: `${a.watts ?? 0} W · ${a.horasDia ?? 0} h/día`,
+    searchAliases: [
+      a.categoria || '',
+      `${a.watts ?? 0}W`,
+      `${a.watts ?? 0} W`,
+      a.slug || ''
+    ].filter(Boolean)
+  }));
+
+  return sortOptionsByMode(mapped, 'alpha');
+}
