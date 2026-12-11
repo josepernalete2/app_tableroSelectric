@@ -22,6 +22,11 @@ import {
   Save
 } from 'lucide-react';
 import { AMP_OPTIONS, COND_OPTIONS, MARCA_OPTIONS, TIPO_OPTIONS } from '../utils/constants';
+import {
+  UNIVERSAL_TENSIONES_MT,
+  UNIVERSAL_TENSIONES_BT,
+  UNIVERSAL_CANALIZACIONES
+} from '../utils/universalLists';
 import { getCustomOptions, saveCustomOption } from '../utils/customPresets';
 import CustomCombobox from './CustomCombobox';
 import { validatePoleOccupancy, getRequiredPoles } from '../utils/poleValidation';
@@ -1921,8 +1926,9 @@ export const ModalEdicionCircuito = ({
                     value={nivelMT}
                     onChange={(val) => setNivelMT(val)}
                     category="tension_mt"
-                    defaultOptions={['13.8 kV', '24 kV', '34.5 kV', '4.16 kV']}
-                    placeholder="Ej. 13.8 kV"
+                    defaultOptions={UNIVERSAL_TENSIONES_MT}
+                    sortMode="none"
+                    placeholder="Ej. 13,8 kV (13.800 V)"
                     inputClassName="min-h-[36px]"
                   />
                 </div>
@@ -2045,8 +2051,9 @@ export const ModalEdicionCircuito = ({
                     value={tensionSecundaria}
                     onChange={(val) => setTensionSecundaria(val)}
                     category="tension_bt"
-                    defaultOptions={['208/120 V', '480/277 V', '380/220 V', '120/240 V']}
-                    placeholder="Ej. 208/120 V"
+                    defaultOptions={UNIVERSAL_TENSIONES_BT}
+                    sortMode="none"
+                    placeholder="Ej. 208Y/120 V"
                     inputClassName="min-h-[36px]"
                   />
                 </div>
@@ -2066,7 +2073,8 @@ export const ModalEdicionCircuito = ({
                     value={canalizacion}
                     onChange={(val) => setCanalizacion(val)}
                     category="canalizaciones"
-                    defaultOptions={['Bandeja Portacables', 'Tubería Conduit', 'Trinchera Subterránea']}
+                    defaultOptions={UNIVERSAL_CANALIZACIONES}
+                    sortMode="alpha"
                     inputClassName="min-h-[36px]"
                   />
                 </div>

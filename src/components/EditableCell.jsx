@@ -2,6 +2,20 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { getCustomOptions, saveCustomOption } from '../utils/customPresets';
 import CustomCombobox from './CustomCombobox';
 
+const resolveSortModeByCategory = (category) => {
+  const c = String(category || '').toLowerCase();
+  if (c.includes('amper') || c.includes('voltaj') || c.includes('kva') || c.includes('kw') || c.includes('polo') || c.includes('frec')) {
+    return 'numeric';
+  }
+  if (c.includes('conduct') || c.includes('acometid') || c.includes('calibr')) {
+    return 'gauge';
+  }
+  if (c.includes('marca') || c.includes('tipo') || c.includes('ubicac') || c.includes('canaliz')) {
+    return 'alpha';
+  }
+  return 'auto';
+};
+
 /**
  * Celda reutilizable interactiva con soporte de edición "Tap-to-Edit",
  * listas desplegables integradas y autoguardado automático de presets personalizados.
@@ -116,7 +130,8 @@ export const EditableCell = ({
           onChange={(val) => setEditValue(val)}
           onCommit={(val) => handleCommit(val)}
           category={category || 'editable_cell'}
-          defaultOptions={combinedOptions}
+          defaultOptions={options}
+          sortMode={resolveSortModeByCategory(category)}
           placeholder={placeholder}
           inputClassName={`min-h-[28px] h-7 px-1.5 py-0.5 text-xs rounded ${inputClassName}`}
         />

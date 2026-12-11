@@ -27,7 +27,22 @@ import {
   TENSIONES_COVENIN_159_MT, 
   TENSIONES_COVENIN_TODAS 
 } from '../utils/constants';
-import { TIPOS_CONEXION_TRAFO, calcularCorrientesTrafo, normalizarTipoConexion } from '../utils/calculoTransformador';
+import {
+  TIPOS_CONEXION_TRAFO,
+  TENSIONES_PRIMARIAS_TRAFO,
+  TENSIONES_SECUNDARIAS_TRAFO,
+  TIPOS_CONSTRUCTIVOS_TRAFO,
+  USOS_TRANSFORMADOR,
+  esTransformadorDePotencia,
+  calcularCorrientesTrafo,
+  normalizarTipoConexion
+} from '../utils/calculoTransformador';
+import {
+  UNIVERSAL_TENSIONES_TRAFO_PRIMARIA,
+  UNIVERSAL_TENSIONES_TRAFO_SECUNDARIA,
+  UNIVERSAL_MARCAS_TRAFO,
+  UNIVERSAL_FRECUENCIAS
+} from '../utils/universalLists';
 
 import { compressImageToBase64, getCleanImageUrl } from '../utils/imageUtils';
 import { API_BASE_URL } from '../utils/api';
@@ -1027,7 +1042,8 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                         handleDtChange('hz', val);
                       }}
                       category="generador_frecuencia"
-                      defaultOptions={['60 Hz', '50 Hz', '400 Hz']}
+                      defaultOptions={UNIVERSAL_FRECUENCIAS}
+                      sortMode="numeric"
                       placeholder="Ej. 60 Hz"
                       inputClassName="min-h-[34px] text-center"
                     />
@@ -1090,12 +1106,13 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                       value={dt.combustible ?? 'DIÉSEL'}
                       onChange={(val) => handleDtChange('combustible', val)}
                       category="generador_combustible"
+                      sortMode="alpha"
                       defaultOptions={[
                         'DIÉSEL / GASOIL',
-                        'GAS NATURAL',
+                        'DUAL FUEL (GAS / DIÉSEL)',
                         'GAS LICUADO (GLP)',
-                        'GASOLINA',
-                        'DUAL FUEL (GAS / DIÉSEL)'
+                        'GAS NATURAL',
+                        'GASOLINA'
                       ]}
                       placeholder="Tipo de combustible..."
                       inputClassName="min-h-[34px] text-center"
@@ -1526,7 +1543,8 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                       value={dt.marca || ''}
                       onChange={(val) => handleDtChange('marca', val)}
                       category="trafo_marcas"
-                      defaultOptions={['ABB', 'SIEMENS', 'SCHNEIDER ELECTRIC', 'GE', 'EATON', 'WEG', 'CAIVET', 'IMEM', 'DELCAR', 'ROMAGNOLI']}
+                      defaultOptions={UNIVERSAL_MARCAS_TRAFO}
+                      sortMode="alpha"
                       placeholder="Ej. ABB, SIEMENS..."
                     />
                   ) : (
@@ -1598,6 +1616,53 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                   )}
                 </td>
               </tr>
+              <tr className="border-b border-slate-800 print:border-gray-300">
+                <td className="bg-slate-900/90 font-bold p-3 text-slate-300 uppercase border-r border-slate-800 print:bg-gray-100 print:text-black print:border-gray-300">
+                  TIPO DE TRANSFORMADOR
+                </td>
+                <td className="p-3 text-slate-100 font-semibold print:text-black">
+                  {isEditing ? (
+                    <CustomCombobox
+                      value={dt.tipoTransformador || ''}
+                      onChange={(val) => handleDtChange('tipoTransformador', val)}
+                      category="trafo_tipo_constructivo"
+                      defaultOptions={TIPOS_CONSTRUCTIVOS_TRAFO}
+                      allowCustom={true}
+                      placeholder="Ej. Subestación, Seco, Pad-Mounted..."
+                    />
+                  ) : (
+                    dt.tipoTransformador || dt.montaje || '—'
+                  )}
+                </td>
+              </tr>
+              <tr className="border-b border-slate-800 print:border-gray-300">
+                <td className="bg-slate-900/90 font-bold p-3 text-slate-300 uppercase border-r border-slate-800 print:bg-gray-100 print:text-black print:border-gray-300">
+                  USO DEL TRANSFORMADOR
+                </td>
+                <td className="p-3 text-slate-100 font-semibold print:text-black">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isEditing ? (
+                      <div className="flex-1 min-w-[200px]">
+                        <CustomCombobox
+                          value={dt.usoTransformador || ''}
+                          onChange={(val) => handleDtChange('usoTransformador', val)}
+                          category="trafo_uso"
+                          defaultOptions={USOS_TRANSFORMADOR}
+                          allowCustom={true}
+                          placeholder="Ej. Potencia, Aislamiento, Elevador / Reductor..."
+                        />
+                      </div>
+                    ) : (
+                      <span>{dt.usoTransformador || (esTransformadorDePotencia({ nombre, datosTecnicos: dt }) ? 'Potencia' : 'Auxiliar')}</span>
+                    )}
+                    {!esTransformadorDePotencia({ nombre, datosTecnicos: dt }) && (
+                      <span className="print:hidden text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300">
+                        Auxiliar — no suma a capacidad total de potencia
+                      </span>
+                    )}
+                  </div>
+                </td>
+              </tr>
             </tbody>
           </table>
 
@@ -1622,6 +1687,7 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                       }}
                       category="trafo_potencias_kva"
                       defaultOptions={['15', '25', '30', '37.5', '45', '50', '75', '100', '112.5', '150', '167', '225', '300', '500', '750', '1000', '1500', '2000', '2500']}
+                      sortMode="numeric"
                       placeholder="Ej. 500 kVA"
                       inputMode="decimal"
                       inputClassName="text-violet-300 font-bold"
@@ -1691,8 +1757,9 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                         handleDtChange('voltajePrimario', val);
                       }}
                       category="trafo_tension_primaria"
-                      defaultOptions={['13.8', '13.2', '12.47', '24.9', '34.5', '4.16', '0.48', '0.208']}
-                      placeholder="Ej. 13.8 kV"
+                      defaultOptions={UNIVERSAL_TENSIONES_TRAFO_PRIMARIA}
+                      sortMode="none"
+                      placeholder="Ej. 13,8 kV (13.800 V)"
                       inputClassName="font-bold"
                     />
                   ) : (
@@ -1734,8 +1801,9 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                         handleDtChange('voltajeSecundario', val);
                       }}
                       category="trafo_tension_secundaria"
-                      defaultOptions={['208/120', '480/277', '440/254', '220/127', '240/120', '480', '208']}
-                      placeholder="Ej. 208/120"
+                      defaultOptions={UNIVERSAL_TENSIONES_TRAFO_SECUNDARIA}
+                      sortMode="none"
+                      placeholder="Ej. 208Y/120 V"
                       inputClassName="font-bold"
                     />
                   ) : (
@@ -2297,7 +2365,8 @@ export default function FichaTecnicaComponent({ elementoData, onUpdate, readOnly
                       value={dt.frecuencia ?? '60 Hz'}
                       onChange={(val) => handleDtChange('frecuencia', val)}
                       category="banco_frecuencia"
-                      defaultOptions={['60 Hz', '50 Hz']}
+                      defaultOptions={UNIVERSAL_FRECUENCIAS}
+                      sortMode="numeric"
                       placeholder="Ej. 60 Hz"
                     />
                   ) : (

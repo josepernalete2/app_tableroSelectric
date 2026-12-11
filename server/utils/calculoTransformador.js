@@ -63,6 +63,90 @@ export const TIPOS_CONEXION_TRAFO = [
   }
 ];
 
+export const TIPOS_CONSTRUCTIVOS_TRAFO = [
+  'Subestación',
+  'Seco',
+  'Pad-Mounted'
+];
+
+export const USOS_TRANSFORMADOR = [
+  'Potencia',
+  'Aislamiento',
+  'Elevador / Reductor',
+  'Protección',
+  'Puesta a Tierra',
+  'Medición'
+];
+
+export const TENSIONES_PRIMARIAS_TRAFO = [
+  '2,4 kV (2.400 V)',
+  '4,16 kV (4.160 V)',
+  '4,8 kV (4.800 V)',
+  '8,32 kV (8.320 V)',
+  '12,47 kV (12.470 V)',
+  '13,2 kV (13.200 V)',
+  '13,8 kV (13.800 V)',
+  '24,9 kV (24.900 V)',
+  '34,5 kV (34.500 V)',
+  '120 V',
+  '120/240 V',
+  '208Y/120 V',
+  '240 V',
+  '240 Δ/120 V',
+  '240/480 V',
+  '480 V',
+  '480Y/277 V',
+  '600 V'
+];
+
+export const TENSIONES_SECUNDARIAS_TRAFO = [
+  '120 V',
+  '120/240 V',
+  '208Y/120 V',
+  '240 V',
+  '240 Δ/120 V',
+  '240/480 V',
+  '480 V',
+  '480Y/277 V',
+  '600 V',
+  '2,4 kV (2.400 V)',
+  '4,16 kV (4.160 V)',
+  '4,8 kV (4.800 V)',
+  '8,32 kV (8.320 V)',
+  '12,47 kV (12.470 V)',
+  '13,2 kV (13.200 V)',
+  '13,8 kV (13.800 V)',
+  '24,9 kV (24.900 V)',
+  '34,5 kV (34.500 V)'
+];
+
+export function esTransformadorDePotencia(trafo) {
+  if (!trafo || typeof trafo !== 'object') return false;
+  let dt = trafo.datosTecnicos || {};
+  if (typeof dt === 'string') {
+    try { dt = JSON.parse(dt); } catch { dt = {}; }
+  }
+  const usoRaw = dt.usoTransformador || dt.uso || trafo.usoTransformador || trafo.uso || '';
+  const usoNorm = String(usoRaw).trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  if (usoNorm && usoNorm !== 'N/A' && usoNorm !== 'NA' && usoNorm !== '—') {
+    return usoNorm === 'POTENCIA';
+  }
+
+  const nombreNorm = String(trafo.nombre || '').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (
+    nombreNorm.includes('AISLAMIENTO') ||
+    nombreNorm.includes('ELEVADOR') ||
+    nombreNorm.includes('REDUCTOR') ||
+    nombreNorm.includes('PROTECCION') ||
+    nombreNorm.includes('MEDICION') ||
+    nombreNorm.includes('PUESTA A TIERRA')
+  ) {
+    return false;
+  }
+  return true;
+}
+
 const SQRT3 = Math.sqrt(3);
 
 /**
@@ -156,33 +240,36 @@ export function parsePotenciaKva(potenciaVal, unidad = 'kVA') {
 /**
  * Parsea y normaliza la tensión primaria a Voltios (V).
  */
-export function parseVoltajePrimario(tensionVal, unidad = 'kV') {
+export function parseVoltajePrimario(tensionVal, unidad = 'V') {
   if (tensionVal == null || tensionVal === '') return null;
   const str = String(tensionVal).replace(/,/g, '.').trim();
 
-  const kvMatch = str.match(/([0-9]+(?:\.[0-9]+)?)\s*k[vV]/i);
+  const kvMatch = str.match(/([0-9]+(?:\.[0-9]+)?)\s*k[vV]\b/i);
   if (kvMatch) {
     const val = parseFloat(kvMatch[1]);
     return val > 0 ? val * 1000 : null;
   }
 
+  const slashMatch = str.match(/([0-9]+(?:\.[0-9]+)?)[^\d/]*\/[^\d/]*([0-9]+(?:\.[0-9]+)?)/);
+  if (slashMatch) {
+    const vA = parseFloat(slashMatch[1]);
+    const vB = parseFloat(slashMatch[2]);
+    if (!isNaN(vA) && !isNaN(vB)) {
+      const maxV = Math.max(vA, vB);
+      return maxV > 0 ? maxV : null;
+    }
+  }
+
   const vMatch = str.match(/([0-9]+(?:\.[0-9]+)?)\s*V(?![a-zA-Z])/i);
   if (vMatch) {
     const vVal = parseFloat(vMatch[1]);
-    if (vVal < 100 && String(unidad).toUpperCase() === 'KV') {
-      return vVal * 1000;
-    }
     return vVal > 0 ? vVal : null;
   }
 
   const cleanNum = parseFloat(str.replace(/[^0-9.]/g, ''));
   if (isNaN(cleanNum) || cleanNum <= 0) return null;
 
-  if (cleanNum >= 1000) {
-    return cleanNum;
-  }
-
-  if (String(unidad).toUpperCase() === 'KV' || cleanNum <= 100) {
+  if (cleanNum <= 50) {
     return cleanNum * 1000;
   }
 
@@ -196,12 +283,19 @@ export function parseVoltajeSecundario(tensionVal) {
   if (tensionVal == null || tensionVal === '') return null;
   const str = String(tensionVal).replace(/,/g, '.').trim();
 
+  const kvMatch = str.match(/([0-9]+(?:\.[0-9]+)?)\s*k[vV]\b/i);
+  if (kvMatch) {
+    const val = parseFloat(kvMatch[1]);
+    return val > 0 ? val * 1000 : null;
+  }
+
   const slashMatch = str.match(/([0-9]+(?:\.[0-9]+)?)[^\d/]*\/[^\d/]*([0-9]+(?:\.[0-9]+)?)/);
   if (slashMatch) {
     const vA = parseFloat(slashMatch[1]);
     const vB = parseFloat(slashMatch[2]);
     if (!isNaN(vA) && !isNaN(vB)) {
-      return Math.max(vA, vB);
+      const maxV = Math.max(vA, vB);
+      return maxV > 0 ? maxV : null;
     }
   }
 

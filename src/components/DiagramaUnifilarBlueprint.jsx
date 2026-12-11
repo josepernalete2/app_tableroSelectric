@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { ZoomIn, ZoomOut, RotateCcw, Maximize, Sparkles, Crop, Check, X, Tag, Layers, Minimize2, Lock, Unlock, MapPin } from 'lucide-react';
 import useStore, { getElementCode } from '../store/useStore';
+import CustomCombobox from './CustomCombobox';
 
 const CROP_STORAGE_PREFIX = 'selectric_unifilar_crop_';
 
@@ -1785,19 +1786,23 @@ export default function DiagramaUnifilarBlueprint({
             </button>
 
             {sectorList.length > 0 && (
-              <select
-                value={selectedSectorFilter}
-                onChange={(e) => handleSelectSector(e.target.value)}
-                className="bg-slate-950 border border-slate-700/80 text-slate-200 text-[11px] font-bold rounded-xl px-2 py-1.5 min-h-[36px] max-w-[165px] cursor-pointer focus:outline-none focus:border-amber-500"
-                title="Filtrar / Ubicar Sector en el plano"
-              >
-                <option value="ALL">Todos los sectores ({nodes.length})</option>
-                {sectorList.map((sec) => (
-                  <option key={sec.name} value={sec.name}>
-                    {sec.name} ({sec.count})
-                  </option>
-                ))}
-              </select>
+              <div className="w-[175px]">
+                <CustomCombobox
+                  value={selectedSectorFilter}
+                  onChange={(val) => handleSelectSector(val)}
+                  allowCustom={false}
+                  searchable={sectorList.length > 6}
+                  sortMode="none"
+                  options={[
+                    { value: 'ALL', label: `Todos los sectores (${nodes.length})` },
+                    ...sectorList.map((sec) => ({
+                      value: sec.name,
+                      label: `${sec.name} (${sec.count})`
+                    }))
+                  ]}
+                  inputClassName="min-h-[36px] text-[11px] font-bold"
+                />
+              </div>
             )}
 
             <button

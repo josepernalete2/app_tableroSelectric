@@ -30,6 +30,7 @@ import {
   resolveElementUbicacionDisplay
 } from '../store/useStore';
 import { calcularPotenciaEstimadaTablero } from './potenciaTablero';
+import { esTransformadorDePotencia } from './calculoTransformador';
 import { calcularCensoCarga } from './calculoCensoCarga';
 import { getCleanImageUrl } from './imageUtils';
 import { API_BASE_URL } from './api';
@@ -1183,12 +1184,21 @@ function buildPlanillaAnexoItem(children, item, idx, todosElementosJerarquia, ph
 
     const pairs = filterNonEmptyPairs(
       [
-        ['Tipo / Montaje', dt.tipoTransformador || dt.montaje],
+        ['Tipo de Transformador', dt.tipoTransformador || dt.montaje || '—'],
+        ['Uso del Transformador', dt.usoTransformador || dt.uso || (esTransformadorDePotencia(item) ? 'Potencia' : '—')],
         ['Potencia Nominal', potFmt],
         ['Conexión / Fases', [cleanVal(dt.tipoConexion || dt.conexion, ''), dt.fases ? `${dt.fases} Fases` : ''].filter(Boolean).join(' • ') || '—'],
         ['Marca / Fabricante', dt.marca || dt.fabricante],
-        ['Tensión Primaria', dt.tensionPrimaria || dt.voltajePrimario],
-        ['Tensión Secundaria', dt.tensionSecundaria || dt.voltajeSecundaria]
+        ['Tensión Primaria', (() => {
+          const rawTp = cleanVal(dt.tensionPrimaria || dt.voltajePrimario, '');
+          if (!rawTp) return '—';
+          if (/[vV]/.test(rawTp)) return rawTp;
+          const n = parseFloat(rawTp.replace(/,/g, '.'));
+          if (!isNaN(n) && n > 0 && n <= 50) return `${rawTp} kV`;
+          if (!isNaN(n) && n > 50) return `${rawTp} V`;
+          return rawTp;
+        })()],
+        ['Tensión Secundaria', dt.tensionSecundaria || dt.voltajeSecundario]
       ],
       [
         ['Amperios Primaria', dt.amperiosPrimaria ? `${dt.amperiosPrimaria} A` : ''],
@@ -1812,9 +1822,17 @@ export async function exportarInformeADocx({
   bodyChildren.push(makeHeading1('2. Resumen Ejecutivo e Inventario de Activos'));
   const totalActivos = kpiStats?.totalActivosVisibles ?? orderedEquipments.length;
 
+  const trafosAuxiliares = [];
   const trafoKvaNum = sTrafos.reduce((acc, t) => {
     const dt = flattenDatosTecnicos(t.datosTecnicos);
-    return acc + parseTrafoKvaVal(dt.kva || dt.capacidadKva || dt.potenciaKva || dt.potencia || '0');
+    const raw = dt.kva || dt.capacidadKva || dt.potenciaKva || dt.potencia || '0';
+    if (!esTransformadorDePotencia(t)) {
+      const usoLabel = cleanVal(dt.usoTransformador || dt.uso, 'Auxiliar');
+      const kvaVal = parseTrafoKvaVal(raw);
+      trafosAuxiliares.push(`${usoLabel}${kvaVal > 0 ? ` ${formatKvaNumber(kvaVal)} kVA` : ''}`);
+      return acc;
+    }
+    return acc + parseTrafoKvaVal(raw);
   }, 0);
   const trafoKvaTxt = `${formatKvaNumber(trafoKvaNum)} kVA`;
 
@@ -1858,6 +1876,23 @@ export async function exportarInformeADocx({
   );
   if (kpiTable) bodyChildren.push(kpiTable);
 
+  if (trafosAuxiliares.length > 0) {
+    bodyChildren.push(
+      new Paragraph({
+        spacing: { before: 70, after: 110 },
+        children: [
+          new TextRun({
+            text: `Nota: Capacidad de transformación calculada exclusivamente con transformadores de uso Potencia (excluye ${trafosAuxiliares.length} ${trafosAuxiliares.length === 1 ? 'transformador auxiliar' : 'transformadores auxiliares'}: ${trafosAuxiliares.join(', ')}).`,
+            font: FONT_FAMILY,
+            size: 16,
+            italics: true,
+            color: COLORS.MUTED
+          })
+        ]
+      })
+    );
+  }
+
   let invSubIdx = 1;
   const pushInventoryBlock = (title, headers, rows, widths) => {
     if (!rows || rows.length === 0) return;
@@ -1891,25 +1926,44 @@ export async function exportarInformeADocx({
   );
 
   pushInventoryBlock(
-    'Transformadores de Potencia',
-    ['ID', 'Nombre', 'Potencia / Conexión', 'Tensión Prim. / Sec.', 'Marca / Tipo', 'Alimentado Por'],
+    'Transformadores',
+    ['ID', 'Nombre', 'Potencia / Conexión', 'Tensión Prim. / Sec.', 'Marca / Tipo / Uso', 'Alimentado Por'],
     sTrafos.map((tr) => {
       const dt = flattenDatosTecnicos(tr.datosTecnicos);
       const potTxt = cleanTechnicalText(dt.potenciaKva || dt.kva || dt.capacidadKva || dt.potencia);
       const connTxt = cleanTechnicalText(dt.tipoConexion || dt.conexion);
-      const vp = cleanTechnicalText(dt.tensionPrimaria || dt.voltajePrimario);
-      const vs = cleanTechnicalText(dt.tensionSecundaria || dt.voltajeSecundario);
+      const rawTp = cleanVal(dt.tensionPrimaria || dt.voltajePrimario, '');
+      const vp = rawTp ? (/[vV]/.test(rawTp) ? rawTp : (!isNaN(parseFloat(rawTp)) && parseFloat(rawTp) <= 50 ? `${rawTp} kV` : `${rawTp} V`)) : '';
+      const vs = cleanTechnicalText(dt.tensionSecundaria || dt.voltajeSecundario, '');
+      const tipoT = cleanTechnicalText(dt.tipoTransformador || dt.montaje || dt.tipo, '');
+      const usoT = cleanTechnicalText(dt.usoTransformador || dt.uso || (esTransformadorDePotencia(tr) ? 'Potencia' : 'Auxiliar'), '');
       return [
         getElementCode(tr, 'TRANSFORMADOR'),
         cleanElementName(tr.nombre, tr.id, tr.codigo),
         connTxt !== '—' ? `${potTxt} (${connTxt})` : potTxt,
-        [vp !== '—' ? vp : '', vs !== '—' ? vs : ''].filter(Boolean).join(' / ') || '—',
-        [dt.marca || dt.fabricante, dt.tipoTransformador || dt.montaje || dt.tipo].filter(hasRealValue).map((x) => cleanTechnicalText(x)).join(' • ') || '—',
+        [vp, vs].filter(Boolean).join(' / ') || '—',
+        [cleanVal(dt.marca || dt.fabricante, ''), tipoT, usoT].filter(Boolean).join(' • ') || '—',
         cleanTechnicalText(resolveElementParentDisplay(tr, todosElementosJerarquia))
       ];
     }),
-    [11, 20, 17, 17, 17, 18]
+    [10, 19, 17, 17, 19, 18]
   );
+  if (sTrafos.length > 0) {
+    bodyChildren.push(
+      new Paragraph({
+        spacing: { before: 50, after: 100 },
+        children: [
+          new TextRun({
+            text: `Total Transformadores de Potencia: ${trafoKvaTxt}`,
+            font: FONT_FAMILY,
+            size: 16,
+            bold: true,
+            color: COLORS.PRIMARY
+          })
+        ]
+      })
+    );
+  }
 
   pushInventoryBlock(
     'Grupos Electrógenos / Generadores',

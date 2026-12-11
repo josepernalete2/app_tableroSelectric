@@ -10,6 +10,7 @@ import useStore, {
   isPlaceholderHierarchyValue
 } from '../store/useStore';
 import { calcularPotenciaEstimadaTablero } from '../utils/potenciaTablero';
+import { esTransformadorDePotencia } from '../utils/calculoTransformador';
 import { calcularCensoCarga } from '../utils/calculoCensoCarga';
 import TableroComponent from '../components/TableroComponent';
 import FichaTecnicaComponent from '../components/FichaTecnicaComponent';
@@ -388,9 +389,16 @@ export default function InformeCompiladoView() {
       }
     });
 
+    const trafosAuxiliares = [];
     const totalTrafoKvaNum = vTransformadores.reduce((acc, t) => {
       const dt = parseDtSafe(t.datosTecnicos);
       const raw = dt.kva || dt.capacidadKva || dt.potenciaKva || dt.potencia || '0';
+      if (!esTransformadorDePotencia(t)) {
+        const usoLabel = dt.usoTransformador || dt.uso || 'Auxiliar';
+        const kvaVal = parseTrafoKvaVal(raw);
+        trafosAuxiliares.push(`${usoLabel}${kvaVal > 0 ? ` ${kvaVal} kVA` : ''}`);
+        return acc;
+      }
       return acc + parseTrafoKvaVal(raw);
     }, 0);
 
@@ -422,6 +430,7 @@ export default function InformeCompiladoView() {
       tablerosMedidosCount,
       totalTablerosKva: tablerosMedidosCount > 0 ? totalTablerosKvaNum.toFixed(1) : '—',
       totalTrafoKva: formatKvaSum(totalTrafoKvaNum),
+      trafosAuxiliares,
       totalGenKva: formatKvaSum(totalGenKvaNum)
     };
   }, [
@@ -1332,6 +1341,11 @@ export default function InformeCompiladoView() {
                 <span className="text-lg font-black text-emerald-400 print:text-slate-950 font-mono">{kpiStats.totalGenKva} kVA</span>
               </div>
             </div>
+            {Array.isArray(kpiStats.trafosAuxiliares) && kpiStats.trafosAuxiliares.length > 0 && (
+              <p className="text-[10.5px] text-slate-400 print:text-slate-600 italic">
+                Nota: Capacidad de transformación calculada exclusivamente con transformadores de uso Potencia (excluye {kpiStats.trafosAuxiliares.length} {kpiStats.trafosAuxiliares.length === 1 ? 'transformador auxiliar' : 'transformadores auxiliares'}: {kpiStats.trafosAuxiliares.join(', ')}).
+              </p>
+            )}
 
             {/* 2.1 Puntos de Suministro */}
             {showSec('PUNTO_SUMINISTRO') && (
@@ -1386,7 +1400,7 @@ export default function InformeCompiladoView() {
             {showSec('TRANSFORMADOR') && (
               <div className="space-y-2 break-inside-avoid">
                 <h3 className="text-xs font-bold uppercase tracking-wide text-slate-200 print:text-slate-800 flex items-center justify-between">
-                  <span>2.2 Transformadores de Potencia</span>
+                  <span>2.2 Transformadores</span>
                   <span className="text-[10px] text-slate-500 font-normal">Total: {vTransformadores.length}</span>
                 </h3>
                 {vTransformadores.length > 0 ? (
@@ -1398,7 +1412,7 @@ export default function InformeCompiladoView() {
                           <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">Ubicación</th>
                           <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">Potencia / Conexión</th>
                           <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">Tensión Prim. / Sec.</th>
-                          <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">Marca / Tipo</th>
+                          <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">Marca / Tipo / Uso</th>
                           <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">Alimentado Por</th>
                         </tr>
                       </thead>
@@ -1410,7 +1424,8 @@ export default function InformeCompiladoView() {
                           const vp = cleanDisplayVal(dt.voltajePrimario || dt.tensionPrimaria);
                           const vs = cleanDisplayVal(dt.voltajeSecundario || dt.tensionSecundaria);
                           const marca = cleanDisplayVal(dt.marca || dt.fabricante);
-                          const tipoT = cleanDisplayVal(dt.tipo || dt.sistemaEnfriamiento || dt.tipoRefrigeracion, '');
+                          const tipoT = cleanDisplayVal(dt.tipoTransformador || dt.montaje || dt.tipo || dt.sistemaEnfriamiento, '');
+                          const usoT = cleanDisplayVal(dt.usoTransformador || dt.uso || (esTransformadorDePotencia(e) ? 'Potencia' : 'Auxiliar'), '');
                           const parent = cleanDisplayVal(resolveElementParentDisplay(e, todosElementosJerarquia));
                           return (
                             <tr key={e.id} className="hover:bg-slate-900/50 print:hover:bg-transparent">
@@ -1423,13 +1438,18 @@ export default function InformeCompiladoView() {
                                 {kva}{conn !== '—' ? ` (${conn})` : ''}
                               </td>
                               <td className="py-1.5 px-2.5 font-mono">{vp} / {vs}</td>
-                              <td className="py-1.5 px-2.5">{marca}{tipoT ? ` (${tipoT})` : ''}</td>
+                              <td className="py-1.5 px-2.5">
+                                {[marca !== '—' ? marca : '', tipoT, usoT].filter(Boolean).join(' • ') || '—'}
+                              </td>
                               <td className="py-1.5 px-2.5 text-[10px]">{parent}</td>
                             </tr>
                           );
                         })}
                       </tbody>
                     </table>
+                    <p className="text-[10px] text-slate-400 print:text-slate-600 mt-1">
+                      Total Transformadores de Potencia: <strong className="text-slate-200 print:text-slate-900">{kpiStats.totalTrafoKva} kVA</strong>
+                    </p>
                   </div>
                 ) : (
                   <p className="text-[11px] text-slate-500 italic">No se registraron transformadores en este proyecto.</p>

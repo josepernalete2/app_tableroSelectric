@@ -1,27 +1,48 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Plus, Check, X, Search } from 'lucide-react';
-import { getCustomOptions, saveCustomOption } from '../utils/customPresets';
+import { getSavedCustomOptions, saveCustomOption, removeCustomOption } from '../utils/customPresets';
+import { sortOptionsByMode, inferAutoSortMode, normalizeSearchText } from '../utils/universalLists';
+
+const CUSTOM_GROUP_NAME = 'Guardadas recientemente';
 
 /**
- * Normaliza una opción (string o { value, label }) a { value, label }.
+ * Normaliza una opción (string o { value, label, group, subtitle, searchAliases })
+ * a una estructura uniforme.
  */
-function normalizeOption(opt) {
+function normalizeOption(opt, overrides = {}) {
   if (opt && typeof opt === 'object') {
     const val = opt.value !== undefined && opt.value !== null ? String(opt.value) : '';
     const lbl = opt.label !== undefined && opt.label !== null ? String(opt.label) : val;
-    return { value: val, label: lbl };
+    return {
+      value: val,
+      label: lbl,
+      group: opt.group ? String(opt.group) : (overrides.group || ''),
+      subtitle: opt.subtitle ? String(opt.subtitle) : '',
+      searchAliases: Array.isArray(opt.searchAliases) ? opt.searchAliases.map(String) : [],
+      isCustomSaved: Boolean(opt.isCustomSaved || overrides.isCustomSaved)
+    };
   }
   const str = opt !== undefined && opt !== null ? String(opt) : '';
-  return { value: str, label: str };
+  return {
+    value: str,
+    label: str,
+    group: overrides.group || '',
+    subtitle: '',
+    searchAliases: [],
+    isCustomSaved: Boolean(overrides.isCustomSaved)
+  };
 }
 
 /**
- * Combobox híbrido estándar del sistema Selectric:
- * - Modo híbrido (allowCustom=true): escritura libre total + sugerencias con unidades
- * - Modo estricto (allowCustom=false): reemplazo visual de <select> con estética oscura Selectric
- * - Renderizado en Portal (document.body) con z-[9999] para evitar recortes en modales/tablas
- * - Borrado limpio sin rebote: emite onChange('') inmediatamente y nunca restaura al salir
+ * Combobox universal del sistema Selectric:
+ * - Soporta strings simples y objetos agrupados { value, label, group, subtitle, searchAliases }
+ * - Ordenamiento progresivo/alfabético automático o explícito (sortMode)
+ * - Encabezados de sección sticky con conteo
+ * - Sección dedicada "Guardadas recientemente" con eliminación individual (×)
+ * - Búsqueda inteligente tolerante a tildes, comas y puntos decimales
+ * - Navegación completa por teclado (ArrowDown, ArrowUp, Enter, Escape)
+ * - Renderizado en Portal (document.body) con z-[9999] y soporte completo html.light
  */
 export default function CustomCombobox({
   value = '',
@@ -38,6 +59,7 @@ export default function CustomCombobox({
   allowCustom = true,
   searchable = undefined,
   allowClear = undefined,
+  sortMode = 'auto',
   id
 }) {
   const baseDefaults = useMemo(
@@ -46,27 +68,36 @@ export default function CustomCombobox({
     [JSON.stringify(optionsProp), JSON.stringify(defaultOptions)]
   );
 
-  const hasObjectOptions = useMemo(
-    () => baseDefaults.some((o) => o && typeof o === 'object'),
-    [baseDefaults]
-  );
-
   const [isOpen, setIsOpen] = useState(false);
   const [hasTypedSinceOpen, setHasTypedSinceOpen] = useState(false);
   const [menuSearch, setMenuSearch] = useState('');
-  const [coords, setCoords] = useState({ top: 0, left: 0, width: 220, openUpward: false });
+  const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  const [coords, setCoords] = useState({ top: 0, left: 0, width: 240, openUpward: false });
 
   const containerRef = useRef(null);
   const menuRef = useRef(null);
   const inputRef = useRef(null);
+  const itemRefs = useRef([]);
 
   const loadMergedOptions = useCallback(() => {
-    if (!allowCustom || hasObjectOptions) {
-      return baseDefaults.map(normalizeOption);
+    const normalizedDefaults = baseDefaults.map((o) => normalizeOption(o));
+    const effectiveMode =
+      sortMode === 'auto'
+        ? (normalizedDefaults.some((o) => o.group) ? 'none' : inferAutoSortMode(normalizedDefaults))
+        : sortMode;
+
+    const sortedDefaults = sortOptionsByMode(normalizedDefaults, effectiveMode);
+
+    if (!allowCustom) {
+      return sortedDefaults;
     }
-    const stringDefaults = baseDefaults.map((o) => String(o));
-    return getCustomOptions(category, stringDefaults).map(normalizeOption);
-  }, [allowCustom, hasObjectOptions, baseDefaults, category]);
+
+    const savedOnly = getSavedCustomOptions(category, baseDefaults).map((s) =>
+      normalizeOption(s, { group: CUSTOM_GROUP_NAME, isCustomSaved: true })
+    );
+
+    return [...sortedDefaults, ...savedOnly];
+  }, [allowCustom, baseDefaults, category, sortMode]);
 
   const [options, setOptions] = useState(loadMergedOptions);
 
@@ -75,7 +106,7 @@ export default function CustomCombobox({
   }, [loadMergedOptions]);
 
   useEffect(() => {
-    if (!allowCustom || hasObjectOptions) return;
+    if (!allowCustom) return;
     const handleUpdate = (e) => {
       if (!e.detail || e.detail.category === category) {
         setOptions(loadMergedOptions());
@@ -83,18 +114,19 @@ export default function CustomCombobox({
     };
     window.addEventListener('custom_options_updated', handleUpdate);
     return () => window.removeEventListener('custom_options_updated', handleUpdate);
-  }, [allowCustom, hasObjectOptions, category, loadMergedOptions]);
+  }, [allowCustom, category, loadMergedOptions]);
 
   const updateCoords = useCallback(() => {
     if (!containerRef.current || typeof window === 'undefined') return;
     const rect = containerRef.current.getBoundingClientRect();
     const spaceBelow = window.innerHeight - rect.bottom;
     const spaceAbove = rect.top;
-    const openUpward = spaceBelow < 240 && spaceAbove > spaceBelow;
+    const openUpward = spaceBelow < 260 && spaceAbove > spaceBelow;
+    const desiredWidth = Math.max(rect.width, 210);
 
     setCoords({
-      left: Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 180) - 8)),
-      width: Math.max(rect.width, 160),
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - desiredWidth - 8)),
+      width: desiredWidth,
       top: openUpward ? rect.top - 6 : rect.bottom + 6,
       openUpward
     });
@@ -121,6 +153,7 @@ export default function CustomCombobox({
         setIsOpen(false);
         setHasTypedSinceOpen(false);
         setMenuSearch('');
+        setHighlightedIndex(-1);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -135,6 +168,7 @@ export default function CustomCombobox({
     if (disabled) return;
     updateCoords();
     setHasTypedSinceOpen(false);
+    setHighlightedIndex(-1);
     setIsOpen(true);
   };
 
@@ -156,6 +190,7 @@ export default function CustomCombobox({
     if (!allowCustom) return;
     const nextVal = e.target.value;
     setHasTypedSinceOpen(true);
+    setHighlightedIndex(-1);
     onChange?.(nextVal);
     if (!isOpen) {
       updateCoords();
@@ -167,8 +202,8 @@ export default function CustomCombobox({
     if (!allowCustom) return;
     setHasTypedSinceOpen(false);
     const trimmed = strValue.trim();
-    if (trimmed && !hasObjectOptions) {
-      saveCustomOption(category, trimmed, baseDefaults.map(String));
+    if (trimmed) {
+      saveCustomOption(category, trimmed, baseDefaults);
     }
     onCommit?.(strValue);
   };
@@ -176,68 +211,158 @@ export default function CustomCombobox({
   const handleSelectOption = (opt) => {
     const val = opt.value;
     onChange?.(val);
-    if (allowCustom && val.trim() && !hasObjectOptions) {
-      saveCustomOption(category, val.trim(), baseDefaults.map(String));
+    if (allowCustom && val.trim()) {
+      saveCustomOption(category, val.trim(), baseDefaults);
     }
     onCommit?.(val);
     setIsOpen(false);
     setHasTypedSinceOpen(false);
     setMenuSearch('');
+    setHighlightedIndex(-1);
+  };
+
+  const handleRemoveCustom = (e, optVal) => {
+    e.preventDefault();
+    e.stopPropagation();
+    removeCustomOption(category, optVal);
   };
 
   const handleClear = (e) => {
     e.stopPropagation();
     setHasTypedSinceOpen(false);
+    setHighlightedIndex(-1);
     onChange?.('');
     if (allowCustom) {
       inputRef.current?.focus();
     }
   };
 
+  const rawQuery = allowCustom
+    ? (hasTypedSinceOpen ? strValue : '')
+    : menuSearch;
+  const normQuery = normalizeSearchText(rawQuery);
+
+  const filteredOptions = useMemo(() => {
+    if (!normQuery) return options;
+    const matched = options.filter((opt) => {
+      if (normalizeSearchText(opt.label).includes(normQuery)) return true;
+      if (normalizeSearchText(opt.value).includes(normQuery)) return true;
+      if (opt.subtitle && normalizeSearchText(opt.subtitle).includes(normQuery)) return true;
+      if (opt.searchAliases?.some((al) => normalizeSearchText(al).includes(normQuery))) return true;
+      return false;
+    });
+
+    // Si hay búsqueda activa, priorizar personalizadas coincidentes arriba para acceso inmediato
+    const customHits = matched.filter((o) => o.isCustomSaved);
+    const stdHits = matched.filter((o) => !o.isCustomSaved);
+    return [...customHits, ...stdHits];
+  }, [options, normQuery]);
+
+  // Agrupación para encabezados sticky
+  const groupedSections = useMemo(() => {
+    const hasAnyGroup = filteredOptions.some((o) => o.group);
+    if (!hasAnyGroup) {
+      return [{ groupName: '', items: filteredOptions }];
+    }
+    const order = [];
+    const map = new Map();
+    filteredOptions.forEach((opt) => {
+      const g = opt.group || 'Opciones';
+      if (!map.has(g)) {
+        map.set(g, []);
+        order.push(g);
+      }
+      map.get(g).push(opt);
+    });
+    return order.map((groupName) => ({ groupName, items: map.get(groupName) }));
+  }, [filteredOptions]);
+
+  // Lista plana en el mismo orden de renderizado para navegación con teclado
+  const flatRenderList = useMemo(
+    () => groupedSections.flatMap((sec) => sec.items),
+    [groupedSections]
+  );
+
+  useEffect(() => {
+    if (!isOpen || highlightedIndex < 0) return;
+    const el = itemRefs.current[highlightedIndex];
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ block: 'nearest' });
+    }
+  }, [highlightedIndex, isOpen]);
+
   const handleKeyDown = (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!isOpen) {
+        openMenu();
+        setHighlightedIndex(0);
+        return;
+      }
+      setHighlightedIndex((prev) =>
+        flatRenderList.length === 0 ? -1 : (prev + 1) % flatRenderList.length
+      );
+      return;
+    }
+
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!isOpen) {
+        openMenu();
+        setHighlightedIndex(Math.max(0, flatRenderList.length - 1));
+        return;
+      }
+      setHighlightedIndex((prev) =>
+        flatRenderList.length === 0
+          ? -1
+          : prev <= 0
+            ? flatRenderList.length - 1
+            : prev - 1
+      );
+      return;
+    }
+
     if (e.key === 'Enter') {
+      if (isOpen && highlightedIndex >= 0 && flatRenderList[highlightedIndex]) {
+        e.preventDefault();
+        handleSelectOption(flatRenderList[highlightedIndex]);
+        return;
+      }
       if (allowCustom) {
         e.preventDefault();
         const trimmed = strValue.trim();
-        if (trimmed && !hasObjectOptions) {
-          saveCustomOption(category, trimmed, baseDefaults.map(String));
+        if (trimmed) {
+          saveCustomOption(category, trimmed, baseDefaults);
         }
         onCommit?.(strValue);
         setIsOpen(false);
         setHasTypedSinceOpen(false);
+        setHighlightedIndex(-1);
         inputRef.current?.blur();
       } else {
         e.preventDefault();
         if (isOpen) setIsOpen(false);
         else openMenu();
       }
-    } else if (e.key === 'Escape') {
+      return;
+    }
+
+    if (e.key === 'Escape') {
       setIsOpen(false);
       setHasTypedSinceOpen(false);
       setMenuSearch('');
+      setHighlightedIndex(-1);
     }
   };
 
-  const searchQuery = allowCustom
-    ? (hasTypedSinceOpen ? strValue.trim().toLowerCase() : '')
-    : menuSearch.trim().toLowerCase();
-  const filteredOptions = searchQuery
-    ? options.filter(
-        (opt) =>
-          opt.label.toLowerCase().includes(searchQuery) ||
-          opt.value.toLowerCase().includes(searchQuery)
-      )
-    : options;
-
   const trimmedLower = strValue.trim().toLowerCase();
   const exactMatchExists = options.some(
-    (o) => o.value.toLowerCase().trim() === trimmedLower || o.label.toLowerCase().trim() === trimmedLower
+    (o) =>
+      o.value.toLowerCase().trim() === trimmedLower ||
+      o.label.toLowerCase().trim() === trimmedLower
   );
 
-  const presetValues = useMemo(
-    () => new Set(baseDefaults.map((o) => normalizeOption(o).value)),
-    [baseDefaults]
-  );
+  let runningFlatIndex = -1;
 
   const menuPortal =
     isOpen && !disabled && typeof document !== 'undefined'
@@ -252,7 +377,7 @@ export default function CustomCombobox({
               transform: coords.openUpward ? 'translateY(-100%)' : 'none',
               zIndex: 9999
             }}
-            className="bg-slate-900/95 border border-slate-700/90 rounded-xl shadow-2xl backdrop-blur-md max-h-64 flex flex-col overflow-hidden ring-1 ring-amber-500/25"
+            className="bg-slate-900 border border-slate-700/90 rounded-xl shadow-2xl backdrop-blur-md max-h-72 flex flex-col overflow-hidden ring-1 ring-amber-500/25"
           >
             {showMenuSearch && (
               <div className="p-2 border-b border-slate-800/90 bg-slate-950/60 shrink-0">
@@ -261,57 +386,109 @@ export default function CustomCombobox({
                   <input
                     type="text"
                     value={menuSearch}
-                    onChange={(e) => setMenuSearch(e.target.value)}
+                    onChange={(e) => {
+                      setMenuSearch(e.target.value);
+                      setHighlightedIndex(-1);
+                    }}
+                    onKeyDown={handleKeyDown}
                     placeholder="Buscar opción..."
                     autoFocus
-                    className="w-full bg-slate-900 border border-slate-700/80 focus:border-amber-500 rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-500 outline-none"
+                    className="w-full bg-slate-950 border border-slate-700/80 focus:border-amber-500 rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-500 outline-none"
                   />
                 </div>
               </div>
             )}
 
-            <div className="p-1.5 space-y-1 overflow-y-auto">
-              {filteredOptions.map((opt) => {
-                const isSelected = strValue === opt.value || (allowCustom && trimmedLower !== '' && trimmedLower === opt.value.toLowerCase().trim());
-                const isPreset = !allowCustom || hasObjectOptions || presetValues.has(opt.value);
-
-                return (
-                  <button
-                    key={`${opt.value}__${opt.label}`}
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => handleSelectOption(opt)}
-                    className={`w-full text-left px-3 py-2 min-h-[38px] rounded-lg text-xs font-mono flex items-center justify-between transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40'
-                        : 'text-slate-200 hover:bg-slate-800/90 hover:text-white'
-                    }`}
-                  >
-                    <span className="truncate">{opt.label}</span>
-                    <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                      {!isPreset && (
-                        <span className="text-[9px] px-1.5 py-0.5 bg-sky-950 text-sky-400 border border-sky-800 rounded font-sans">
-                          Frecuente
-                        </span>
-                      )}
-                      {isSelected && <Check className="w-3.5 h-3.5 text-amber-400" />}
+            <div className="overflow-y-auto flex-1">
+              {groupedSections.map((section) => (
+                <div key={section.groupName || '__root__'}>
+                  {section.groupName && (
+                    <div className="sticky top-0 z-10 bg-slate-950/90 backdrop-blur-sm text-[10px] font-bold uppercase tracking-wider text-amber-400/90 border-y border-slate-800/80 px-3 py-1.5 flex items-center justify-between">
+                      <span className="truncate">{section.groupName}</span>
+                      <span className="font-mono text-[9.5px] text-slate-400 ml-2 shrink-0">
+                        {section.items.length}
+                      </span>
                     </div>
-                  </button>
-                );
-              })}
+                  )}
+
+                  <div className="p-1.5 space-y-0.5">
+                    {section.items.map((opt) => {
+                      runningFlatIndex += 1;
+                      const currentIdx = runningFlatIndex;
+                      const isSelected =
+                        strValue === opt.value ||
+                        (allowCustom && trimmedLower !== '' && trimmedLower === opt.value.toLowerCase().trim());
+                      const isHighlighted = highlightedIndex === currentIdx;
+
+                      return (
+                        <div
+                          key={`${opt.group}__${opt.value}__${opt.label}`}
+                          ref={(el) => {
+                            itemRefs.current[currentIdx] = el;
+                          }}
+                          onMouseEnter={() => setHighlightedIndex(currentIdx)}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handleSelectOption(opt)}
+                          role="option"
+                          aria-selected={isSelected}
+                          className={`w-full text-left px-3 py-1.5 min-h-[38px] rounded-lg text-xs font-mono flex items-center justify-between transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40'
+                              : isHighlighted
+                                ? 'bg-slate-800 text-slate-100 border border-slate-700/80'
+                                : 'text-slate-200 hover:bg-slate-800/80 hover:text-slate-100 border border-transparent'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1 pr-2">
+                            <div className="truncate leading-tight">{opt.label}</div>
+                            {opt.subtitle && (
+                              <div className="text-[10px] text-slate-400 font-sans truncate leading-tight mt-0.5">
+                                {opt.subtitle}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {opt.isCustomSaved && (
+                              <>
+                                <span className="text-[9px] px-1.5 py-0.5 bg-sky-950 text-sky-400 border border-sky-800 rounded font-sans">
+                                  Personalizada
+                                </span>
+                                <button
+                                  type="button"
+                                  tabIndex={-1}
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={(e) => handleRemoveCustom(e, opt.value)}
+                                  className="p-0.5 rounded text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition-colors cursor-pointer"
+                                  title="Eliminar opción guardada"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </>
+                            )}
+                            {isSelected && <Check className="w-3.5 h-3.5 text-amber-400" />}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
 
               {allowCustom && strValue.trim() && !exactMatchExists && (
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => handleSelectOption({ value: strValue.trim(), label: strValue.trim() })}
-                  className="w-full text-left px-3 py-2 min-h-[38px] rounded-lg text-xs font-mono bg-amber-500/15 text-amber-200 border border-amber-500/40 hover:bg-amber-500/25 flex items-center gap-2 transition-colors cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span className="truncate">
-                    Usar valor personalizado: <strong className="text-amber-300">"{strValue.trim()}"</strong>
-                  </span>
-                </button>
+                <div className="p-1.5 pt-0">
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => handleSelectOption({ value: strValue.trim(), label: strValue.trim() })}
+                    className="w-full text-left px-3 py-2 min-h-[38px] rounded-lg text-xs font-mono bg-amber-500/15 text-amber-200 border border-amber-500/40 hover:bg-amber-500/25 flex items-center gap-2 transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span className="truncate">
+                      Usar valor personalizado: <strong className="text-amber-300">"{strValue.trim()}"</strong>
+                    </span>
+                  </button>
+                </div>
               )}
 
               {filteredOptions.length === 0 && (!allowCustom || !strValue.trim()) && (
@@ -349,6 +526,7 @@ export default function CustomCombobox({
                 setIsOpen(false);
                 setHasTypedSinceOpen(false);
                 setMenuSearch('');
+                setHighlightedIndex(-1);
               } else {
                 openMenu();
               }
@@ -388,6 +566,7 @@ export default function CustomCombobox({
                 setIsOpen(false);
                 setHasTypedSinceOpen(false);
                 setMenuSearch('');
+                setHighlightedIndex(-1);
               } else {
                 openMenu();
                 if (allowCustom) inputRef.current?.focus();
