@@ -62,6 +62,7 @@ export const FORMAL_TYPE_LABELS = {
   TRANSFER: 'Unidad de Transferencia (ATS/MTS)',
   TABLERO: 'Tablero Eléctrico',
   BANCO_CONDENSADOR: 'Banco de Condensadores',
+  VARIADOR_FRECUENCIA: 'Variador de Frecuencia (VFD)',
   CCM: 'Centro de Control de Motores (CCM)',
   SUBESTACION: 'Subestación Eléctrica',
   PUESTA_TIERRA: 'Sistema de Puesta a Tierra',
@@ -1019,9 +1020,9 @@ function appendPhotoBlock(children, photoObj, name, figCounterRef, maxH = 200) {
   figCounterRef.value += 1;
 }
 
-const MAJOR_PAGE_TYPES = new Set(['TABLERO', 'TRANSFORMADOR', 'GENERADOR', 'TRANSFER', 'CCM', 'BANCO_CONDENSADOR']);
+const MAJOR_PAGE_TYPES = new Set(['TABLERO', 'TRANSFORMADOR', 'GENERADOR', 'TRANSFER', 'CCM', 'BANCO_CONDENSADOR', 'VARIADOR_FRECUENCIA']);
 
-function buildPlanillaAnexoItem(children, item, idx, todosElementosJerarquia, photoObj, figCounterRef) {
+function buildPlanillaAnexoItem(children, item, idx, todosElementosJerarquia, photoObj, figCounterRef, motorPhotoObj = null) {
   const dt = flattenDatosTecnicos(item?.datosTecnicos);
   const tipo = String(item?.tipoElemento || 'OTRO').toUpperCase();
   const code = getElementCode(item, tipo);
@@ -1368,6 +1369,93 @@ function buildPlanillaAnexoItem(children, item, idx, todosElementosJerarquia, ph
     return;
   }
 
+  if (tipo === 'VARIADOR_FRECUENCIA') {
+    const vfd = dt.vfd || {};
+    const filtro = dt.filtro || {};
+    const linea = dt.lineaSalida || {};
+    const motor = dt.motor || {};
+    const spt = dt.spt || {};
+    const med = dt.mediciones || {};
+
+    const vfdPairs = filterNonEmptyPairs(
+      [
+        ['Marca / Modelo', [vfd.marca, vfd.modelo].filter(hasRealValue).join(' • ') || '—'],
+        ['Potencia Nominal', [vfd.potenciaHp ? `${vfd.potenciaHp} HP` : '', vfd.potenciaKw ? `${vfd.potenciaKw} kW` : ''].filter(Boolean).join(' / ') || '—'],
+        ['Voltaje / Frec. Entrada', [vfd.voltajeEntrada, vfd.frecuenciaEntrada, vfd.fasesEntrada].filter(hasRealValue).join(' • ') || '—'],
+        ['Pulsos Rectificador', vfd.pulsos || '—'],
+        ['Posee Filtro / Reactor', filtro.posee || 'No'],
+        ['Tipo Filtro / % Reactor', filtro.posee === 'Sí' ? [filtro.tipo, filtro.porcentajeReactor && filtro.porcentajeReactor !== 'N/A' ? filtro.porcentajeReactor : ''].filter(Boolean).join(' • ') : 'Ninguno']
+      ],
+      [
+        ['Serial', vfd.serial],
+        ['Corriente Nominal (A)', vfd.corrienteNominal ? `${vfd.corrienteNominal} A` : ''],
+        ['Protección / DPS Entrada', [vfd.proteccionEntrada, vfd.dpsEntrada].filter(hasRealValue).join(' • ')],
+        ['Voltaje / Frec. Salida', [vfd.voltajeSalida, vfd.frecuenciaSalida].filter(hasRealValue).join(' • ')],
+        ['Configuración / Prot. Salida', [vfd.configuracionSalida, vfd.proteccionSalida].filter(hasRealValue).join(' • ')],
+        ['Gabinete / Ventilación', [vfd.gabinete, vfd.ventilacion].filter(hasRealValue).join(' • ')],
+        ['Ubicación / Obs. Filtro', filtro.posee === 'Sí' ? [filtro.ubicacion, filtro.observacion].filter(hasRealValue).join(' • ') : ''],
+        ['Puesta a Tierra VFD (SPT)', [spt.calibre, spt.observaciones].filter(hasRealValue).join(' • ')]
+      ]
+    );
+    children.push(buildKeyValueBlockTable('BLOQUE 1 — DATOS TÉCNICOS DEL VARIADOR DE FRECUENCIA Y FILTRO dV/dt / REACTOR', vfdPairs));
+
+    const medEntries = [
+      ['V L1-L2', med.v_l1_l2 || med.vab],
+      ['V L2-L3', med.v_l2_l3 || med.vbc],
+      ['V L1-L3', med.v_l1_l3 || med.vca],
+      ['I L1', med.i_l1 || med.ia],
+      ['I L2', med.i_l2 || med.ib],
+      ['I L3', med.i_l3 || med.ic]
+    ].filter(([, v]) => hasRealValue(v) && String(v).trim() !== '0');
+    if (medEntries.length > 0) {
+      children.push(buildKeyValueBlockTable('MEDICIONES ELÉCTRICAS REGISTRADAS (VFD)', medEntries));
+    }
+
+    const distStr = linea.distanciaMetros
+      ? `${linea.distanciaMetros} m${Number.isFinite(parseFloat(String(linea.distanciaMetros))) ? ` (≈ ${(parseFloat(String(linea.distanciaMetros)) * 3.28084).toFixed(1)} ft)` : ''}`
+      : '—';
+    const lineaPairs = filterNonEmptyPairs(
+      [
+        ['Tipo de Cable', linea.tipoConductor || '—'],
+        ['Calibre / Conductores x Fase', [linea.conductoresPorFase, linea.calibreFase].filter(hasRealValue).join(' ') || '—'],
+        ['Distancia Variador – Motor', distStr],
+        ['Canalización / Tendido', linea.canalizacion || '—']
+      ],
+      [
+        ['Material Conductor', linea.material],
+        ['Tierra / Pantalla (PE)', linea.calibreTierra],
+        ['Nivel de Aislamiento Cable', linea.nivelAislamiento],
+        ['Estado Físico del Cableado', linea.estadoFisico]
+      ]
+    );
+    children.push(buildKeyValueBlockTable('BLOQUE 2 — LÍNEA DE SALIDA, CONDUCTORES Y DISTANCIA AL MOTOR', lineaPairs));
+
+    const motorPairs = filterNonEmptyPairs(
+      [
+        ['Nombre / Tag del Motor', motor.nombre || '—'],
+        ['Aplicación / Carga', motor.aplicacion || '—'],
+        ['Marca / Modelo', [motor.marca, motor.modelo].filter(hasRealValue).join(' • ') || '—'],
+        ['Voltaje / Potencia', [motor.voltaje, motor.potenciaHp ? `${motor.potenciaHp} HP` : '', motor.potenciaKw ? `${motor.potenciaKw} kW` : ''].filter(hasRealValue).join(' • ') || '—'],
+        ['Clase de Aislamiento', motor.claseAislamiento || '—'],
+        ['Puesta a Tierra Motor (SPT)', motor.poseeSpt === 'No' ? 'No posee' : [motor.poseeSpt, motor.calibreSpt].filter(hasRealValue).join(' • ') || '—']
+      ],
+      [
+        ['Serial Motor', motor.serial],
+        ['Corriente FLA (A)', motor.corrienteFla ? `${motor.corrienteFla} A` : ''],
+        ['Frecuencia / Velocidad', [motor.frecuencia, motor.velocidadRpm].filter(hasRealValue).join(' • ')],
+        ['Factor Servicio / Frame NEMA', [motor.factorServicio ? `FS ${motor.factorServicio}` : '', motor.frameNema].filter(hasRealValue).join(' • ')],
+        ['Observaciones Generales', obs !== '—' ? obs : '']
+      ]
+    );
+    children.push(buildKeyValueBlockTable('BLOQUE 3 — MOTOR ELÉCTRICO ALIMENTADO POR EL VARIADOR', motorPairs));
+
+    appendPhotoBlock(children, photoObj, `Variador de Frecuencia ${name}`, figCounterRef, 190);
+    if (motorPhotoObj) {
+      appendPhotoBlock(children, motorPhotoObj, `Motor Alimentado — ${motor.nombre || name}`, figCounterRef, 190);
+    }
+    return;
+  }
+
   if (tipo === 'BANCO_CONDENSADOR') {
     const pairs = filterNonEmptyPairs(
       [
@@ -1490,6 +1578,7 @@ export async function exportarInformeADocx({
   vTransferencias = [],
   vTableros = [],
   vBancosCondensadores = [],
+  vVariadoresFrecuencia = [],
   vCcmList = [],
   vSubestaciones = [],
   vOtros = [],
@@ -1510,6 +1599,7 @@ export async function exportarInformeADocx({
   const sTransfer = [...vTransferencias].sort(compareElementCodeNatural);
   const sTableros = [...vTableros].sort(compareElementCodeNatural);
   const sBancos = [...vBancosCondensadores].sort(compareElementCodeNatural);
+  const sVariadores = [...vVariadoresFrecuencia].sort(compareElementCodeNatural);
   const sCcm = [...vCcmList].sort(compareElementCodeNatural);
   const sSubest = [...vSubestaciones].sort(compareElementCodeNatural);
   const sOtros = [...vOtros].sort(compareElementCodeNatural);
@@ -1527,6 +1617,7 @@ export async function exportarInformeADocx({
     ...sTransfer,
     ...sTableros,
     ...sBancos,
+    ...sVariadores,
     ...sCcm,
     ...sSubest,
     ...sOtros
@@ -1550,6 +1641,10 @@ export async function exportarInformeADocx({
         if (rawFoto) {
           const imgObj = await fetchImageWithDimensions(rawFoto);
           if (imgObj) photoMap.set(String(item.id), imgObj);
+        }
+        if (item?.tipoElemento === 'VARIADOR_FRECUENCIA' && dt?.motor?.foto) {
+          const motorImg = await fetchImageWithDimensions(dt.motor.foto);
+          if (motorImg) photoMap.set(`${item.id}__motor`, motorImg);
         }
       } catch {
         // Silencioso
@@ -2043,6 +2138,49 @@ export async function exportarInformeADocx({
   );
 
   pushInventoryBlock(
+    'Variadores de Frecuencia (VFD) y Motores Asociados',
+    ['ID', 'Variador (Marca / Modelo)', 'Potencia / Tensión / Pulsos', 'Filtro / Reactor (%)', 'Conductor y Distancia', 'Motor Alimentado (HP / Aisl.)', 'Alimentado Por'],
+    sVariadores.map((v) => {
+      const dt = flattenDatosTecnicos(v.datosTecnicos);
+      const vfd = dt.vfd || {};
+      const filtro = dt.filtro || {};
+      const linea = dt.lineaSalida || {};
+      const motor = dt.motor || {};
+      const varLabel = [
+        cleanElementName(v.nombre, v.id, v.codigo),
+        [vfd.marca, vfd.modelo].filter(hasRealValue).join(' ')
+      ].filter(Boolean).join(' — ');
+      const potV = [
+        vfd.potenciaHp ? `${vfd.potenciaHp} HP` : (vfd.potenciaKw ? `${vfd.potenciaKw} kW` : ''),
+        vfd.voltajeEntrada || '',
+        vfd.pulsos && vfd.pulsos !== 'N/A' ? vfd.pulsos : ''
+      ].filter(Boolean).join(' • ') || '—';
+      const filtroStr = filtro.posee === 'Sí'
+        ? [filtro.tipo, filtro.porcentajeReactor && filtro.porcentajeReactor !== 'N/A' ? filtro.porcentajeReactor : ''].filter(Boolean).join(' ')
+        : 'No posee';
+      const cableStr = [
+        linea.calibreFase ? `${linea.conductoresPorFase || '1x'}${linea.calibreFase}` : '',
+        linea.distanciaMetros ? `${linea.distanciaMetros} m` : ''
+      ].filter(Boolean).join(' • ') || '—';
+      const motorStr = [
+        motor.nombre || motor.aplicacion || '',
+        motor.potenciaHp ? `${motor.potenciaHp} HP` : '',
+        motor.claseAislamiento || ''
+      ].filter(Boolean).join(' • ') || '—';
+      return [
+        getElementCode(v, 'VARIADOR_FRECUENCIA'),
+        varLabel,
+        potV,
+        filtroStr,
+        cableStr,
+        motorStr,
+        cleanTechnicalText(resolveElementParentDisplay(v, todosElementosJerarquia))
+      ];
+    }),
+    [9, 17, 16, 14, 14, 17, 13]
+  );
+
+  pushInventoryBlock(
     'Centros de Control de Motores (CCM)',
     ['ID', 'Nombre', 'Ubicación / Planta', 'Fabricante / NEMA', 'Tensión / Bus'],
     sCcm.map((c) => {
@@ -2378,7 +2516,8 @@ export async function exportarInformeADocx({
     const figCounterRef = { value: 1 };
     orderedEquipments.forEach((item, idx) => {
       const photoObj = photoMap.get(String(item.id)) || null;
-      buildPlanillaAnexoItem(closingChildren, item, idx, todosElementosJerarquia, photoObj, figCounterRef);
+      const motorPhotoObj = photoMap.get(`${item.id}__motor`) || null;
+      buildPlanillaAnexoItem(closingChildren, item, idx, todosElementosJerarquia, photoObj, figCounterRef, motorPhotoObj);
     });
   }
 

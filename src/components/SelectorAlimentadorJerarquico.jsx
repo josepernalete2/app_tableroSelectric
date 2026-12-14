@@ -67,6 +67,8 @@ const getIconAndColor = (tipo) => {
       return { icon: ArrowRightLeft, color: 'text-teal-400 bg-teal-500/10 border-teal-500/30' };
     case 'BANCO_CONDENSADOR':
       return { icon: Zap, color: 'text-amber-400 bg-amber-500/10 border-amber-500/30' };
+    case 'VARIADOR_FRECUENCIA':
+      return { icon: Cpu, color: 'text-fuchsia-400 bg-fuchsia-500/10 border-fuchsia-500/30' };
     case 'PUNTO_MEDICION':
       return { icon: Radio, color: 'text-blue-400 bg-blue-500/10 border-blue-500/30' };
     case 'ALIMENTADOR':
@@ -219,6 +221,7 @@ export default function SelectorAlimentadorJerarquico({
       case 'CCM': return 'Celdas y CCM';
       case 'TABLERO': return 'Tableros de Distribución';
       case 'BANCO_CONDENSADOR': return 'Bancos de Condensadores';
+      case 'VARIADOR_FRECUENCIA': return 'Variadores de Frecuencia (VFD)';
       case 'GENERADOR': return 'Generadores y Plantas Eléctricas';
       case 'TRANSFER': return 'Sistemas de Transferencia (ATS/MTS)';
       case 'PUNTO_MEDICION': return 'Puntos de Medición / Suministro';
@@ -250,6 +253,9 @@ export default function SelectorAlimentadorJerarquico({
     }
     if (el.tipoElemento === 'BANCO_CONDENSADOR') {
       return tech.tensionNominal || (tech.potenciaReactivaTotal ? `${tech.potenciaReactivaTotal} kVAR` : 'Compensación Reactiva');
+    }
+    if (el.tipoElemento === 'VARIADOR_FRECUENCIA') {
+      return tech.vfd?.voltajeEntrada || (tech.vfd?.potenciaHp ? `${tech.vfd.potenciaHp} HP` : 'VFD / Motor');
     }
     if (el.tipoElemento === 'PUNTO_MEDICION') {
       return tech.tensionNominal || tech.nivelTensionContrato || 'Acometida Red';

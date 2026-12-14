@@ -205,6 +205,14 @@ export function printUnifilarA4Landscape({
             CCM
           </span>
           <span class="leg-item">
+            <svg width="14" height="14" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2" fill="none" stroke="#0f172a" stroke-width="1.8"/><text x="12" y="14.5" text-anchor="middle" font-size="6" font-weight="bold" fill="#0f172a">VFD</text></svg>
+            VFD
+          </span>
+          <span class="leg-item">
+            <svg width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#0f172a" stroke-width="1.8"/><text x="12" y="15.5" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#0f172a">M</text></svg>
+            Motor
+          </span>
+          <span class="leg-item">
             <svg width="14" height="14" viewBox="0 0 24 24"><line x1="12" y1="2" x2="12" y2="22" stroke="#0f172a" stroke-width="1.8"/><path d="M 12 7 A 5 5 0 0 1 12 17" fill="none" stroke="#0f172a" stroke-width="1.8"/></svg>
             Breaker
           </span>
@@ -575,6 +583,20 @@ export default function ModalDiagramaUnifilar({
           <line x1="4" y1="6" x2="20" y2="6" strokeWidth="1.4" />
           <line x1="4" y1="18" x2="20" y2="18" strokeWidth="1.4" />
           <text x="12" y="14" textAnchor="middle" fontSize="5.5" fontWeight="bold" fill="currentColor" stroke="none">MCC</text>
+        </svg>
+      )
+    },
+    {
+      type: 'VARIADOR_FRECUENCIA',
+      label: 'Variador de Frecuencia (VFD)',
+      desc: 'VFD + Cable + Motor (M)',
+      icon: (
+        <svg width="20" height="22" viewBox="0 0 24 24" className="overflow-visible fill-none stroke-current text-fuchsia-400">
+          <rect x="2" y="2" width="20" height="10" rx="2" strokeWidth="1.6" />
+          <text x="12" y="9" textAnchor="middle" fontSize="5.5" fontWeight="bold" fill="currentColor" stroke="none">VFD</text>
+          <line x1="12" y1="12" x2="12" y2="15" strokeWidth="1.5" />
+          <circle cx="12" cy="19" r="4" strokeWidth="1.5" />
+          <text x="12" y="21" textAnchor="middle" fontSize="5.5" fontWeight="bold" fill="currentColor" stroke="none">M</text>
         </svg>
       )
     },

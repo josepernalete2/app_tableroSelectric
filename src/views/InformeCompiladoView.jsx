@@ -56,6 +56,7 @@ const REPORT_FILTER_ORDER = [
   { id: 'GENERADOR', label: 'Generadores' },
   { id: 'CCM', label: 'CCM' },
   { id: 'BANCO_CONDENSADOR', label: 'Bancos Cond.' },
+  { id: 'VARIADOR_FRECUENCIA', label: 'Variadores VFD' },
   { id: 'INSPECCIONES', label: 'Inspecciones Técnicas' }
 ];
 
@@ -266,6 +267,7 @@ export default function InformeCompiladoView() {
   const transferencias = elementos.filter((e) => e.tipoElemento === 'TRANSFER');
   const tableros = elementos.filter((e) => (e.tipoElemento || 'TABLERO') === 'TABLERO');
   const bancosCondensadores = elementos.filter((e) => e.tipoElemento === 'BANCO_CONDENSADOR');
+  const variadoresFrecuencia = elementos.filter((e) => e.tipoElemento === 'VARIADOR_FRECUENCIA');
   const puestasTierraLegacy = elementos.filter((e) => e.tipoElemento === 'PUESTA_TIERRA');
   const otros = elementos.filter((e) => e.tipoElemento === 'OTRO');
 
@@ -305,6 +307,7 @@ export default function InformeCompiladoView() {
       GENERADOR: generadores.length,
       CCM: ccmList.length,
       BANCO_CONDENSADOR: bancosCondensadores.length,
+      VARIADOR_FRECUENCIA: variadoresFrecuencia.length,
       INSPECCIONES: subestaciones.length,
       OTRO: otros.length,
       PUESTA_TIERRA: puestasTierraLegacy.length
@@ -323,6 +326,7 @@ export default function InformeCompiladoView() {
     transferencias.length,
     generadores.length,
     bancosCondensadores.length,
+    variadoresFrecuencia.length,
     otros.length,
     puestasTierraLegacy.length
   ]);
@@ -336,6 +340,7 @@ export default function InformeCompiladoView() {
   const vTransferencias = showSec('TRANSFER') ? transferencias : [];
   const vTableros = showSec('TABLERO') ? tableros : [];
   const vBancosCondensadores = showSec('BANCO_CONDENSADOR') ? bancosCondensadores : [];
+  const vVariadoresFrecuencia = showSec('VARIADOR_FRECUENCIA') ? variadoresFrecuencia : [];
   const vCcmList = showSec('CCM') ? ccmList : [];
   const vSubestaciones = showSec('INSPECCIONES') ? subestaciones : [];
   const vOtros = showSec('OTRO') ? otros : [];
@@ -415,6 +420,7 @@ export default function InformeCompiladoView() {
       vTransferencias.length +
       vTableros.length +
       vBancosCondensadores.length +
+      vVariadoresFrecuencia.length +
       vCcmList.length +
       vSubestaciones.length +
       vOtros.length +
@@ -440,6 +446,7 @@ export default function InformeCompiladoView() {
     vTransferencias.length,
     vTableros,
     vBancosCondensadores.length,
+    vVariadoresFrecuencia.length,
     vCcmList.length,
     vSubestaciones.length,
     vOtros.length,
@@ -653,8 +660,87 @@ export default function InformeCompiladoView() {
       }
     });
 
+    // Hallazgos automáticos de Variadores de Frecuencia (VFD / dV/dt / Cable / Motor / SPT)
+    vVariadoresFrecuencia.forEach((el) => {
+      const dt = parseDtSafe(el.datosTecnicos);
+      const filtro = dt.filtro || {};
+      const linea = dt.lineaSalida || {};
+      const motor = dt.motor || {};
+      const spt = dt.spt || {};
+      const name = cleanElementName(el.nombre, el.id, el.codigo);
+      const code = getElementCode(el, 'VARIADOR_FRECUENCIA');
+      const ubic = cleanDisplayVal(resolveElementUbicacionDisplay(el));
+
+      const distNum = parseFloat(String(linea.distanciaMetros || '').replace(/,/g, '.'));
+      const tipoFiltroLow = String(filtro.tipo || '').toLowerCase();
+      const hasSalidaFilter =
+        filtro.posee === 'Sí' &&
+        (tipoFiltroLow.includes('dv/dt') || tipoFiltroLow.includes('senoidal') || tipoFiltroLow.includes('salida'));
+
+      if (Number.isFinite(distNum) && distNum > 30 && !hasSalidaFilter) {
+        findings.push({
+          id: `${el.id}-vfd-dvdt`,
+          equipo: name,
+          codigo: code,
+          ubicacion: ubic,
+          categoria: 'Variador VFD (dV/dt)',
+          severidad: 'ALTA',
+          detalle: `Distancia variador-motor de ${distNum} m sin filtro dV/dt o reactor de salida; riesgo de sobretensión por onda reflejada en devanados del motor.`,
+          recomendacion: `Instalar filtro dV/dt, filtro senoidal o reactor de salida acorde a la corriente nominal en ${name} (distancia ${distNum} m).`
+        });
+      }
+
+      const aislLow = String(motor.claseAislamiento || '').toLowerCase();
+      if (aislLow.includes('clase b') && Number.isFinite(distNum) && distNum > 20) {
+        findings.push({
+          id: `${el.id}-vfd-aisl`,
+          equipo: name,
+          codigo: code,
+          ubicacion: ubic,
+          categoria: 'Motor / Aislamiento',
+          severidad: 'MEDIA',
+          detalle: 'Motor con aislamiento Clase B operando con variador de frecuencia; verificar compatibilidad con picos dV/dt (recomendado Clase F/H Inverter Duty).',
+          recomendacion: `Evaluar protección dV/dt o actualización del motor de ${name} a aislamiento Clase F/H Inverter Duty (NEMA MG1 Parte 31).`
+        });
+      }
+
+      const estLow = String(linea.estadoFisico || '').toLowerCase();
+      const canLow = String(linea.canalizacion || '').toLowerCase();
+      if (estLow.includes('expuesto') || estLow.includes('enrollado') || canLow.includes('superficial')) {
+        findings.push({
+          id: `${el.id}-vfd-cable`,
+          equipo: name,
+          codigo: code,
+          ubicacion: ubic,
+          categoria: 'Cableado VFD',
+          severidad: 'MEDIA',
+          detalle: 'Conductor de salida VFD tendido superficialmente / expuesto sin canalización mecánica adecuada.',
+          recomendacion: `Canalizar adecuadamente el cable de salida VFD de ${name} en tubería conduit o bandeja portacables y eliminar longitudes excedentes enrolladas.`
+        });
+      }
+
+      const hasVfdSpt = Boolean(String(spt.calibre || '').trim());
+      const motorNoSpt = String(motor.poseeSpt || '').toUpperCase() === 'NO' || !String(motor.calibreSpt || '').trim();
+      if (!hasVfdSpt || motorNoSpt) {
+        findings.push({
+          id: `${el.id}-vfd-spt`,
+          equipo: name,
+          codigo: code,
+          ubicacion: ubic,
+          categoria: 'Puesta a Tierra VFD',
+          severidad: 'ALTA',
+          detalle: !hasVfdSpt && motorNoSpt
+            ? 'Sin registro de puesta a tierra (SPT) en chasis del variador VFD ni en el motor alimentado.'
+            : !hasVfdSpt
+              ? 'Sin registro de calibre de puesta a tierra (SPT) en chasis/pantalla del variador VFD.'
+              : 'Motor alimentado por variador VFD sin registro de puesta a tierra (SPT).',
+          recomendacion: `Normalizar y verificar puesta a tierra (SPT) del gabinete del variador, pantalla del cable VFD y carcasa del motor en ${name}.`
+        });
+      }
+    });
+
     return findings;
-  }, [vTableros, vTransformadores, vTransferencias, vCcmList, vSubestaciones]);
+  }, [vTableros, vTransformadores, vTransferencias, vCcmList, vSubestaciones, vVariadoresFrecuencia]);
 
   // Consolidado SPT (Tableros + Transformadores + Transferencias + Inspecciones SPAT)
   const sptConsolidatedRows = useMemo(() => {
@@ -716,8 +802,25 @@ export default function InformeCompiladoView() {
           estadoObs: `${pat.tipoSistemaPat || 'Malla PAT'} • ${pat.cumplimientoIeee80 || pat.metodoMedicion || ''}`
         });
       });
+    vVariadoresFrecuencia.forEach((el) => {
+      const dt = parseDtSafe(el.datosTecnicos);
+      const spt = dt.spt || {};
+      const motor = dt.motor || {};
+      const motorSptTxt = motor.poseeSpt === 'No'
+        ? 'Motor SIN SPT'
+        : (motor.calibreSpt ? `Motor SPT: ${motor.calibreSpt}` : 'Motor SPT sin registrar');
+      rows.push({
+        id: `vfd-${el.id}`,
+        codigo: getElementCode(el, 'VARIADOR_FRECUENCIA'),
+        equipo: cleanElementName(el.nombre, el.id, el.codigo),
+        tipo: 'Variador VFD',
+        ubicacion: cleanDisplayVal(resolveElementUbicacionDisplay(el)),
+        calibre: cleanDisplayVal(spt.calibre),
+        estadoObs: [spt.observaciones || (spt.calibre ? 'Chasis/pantalla registrado' : 'Sin registro SPT VFD'), motorSptTxt].filter(Boolean).join(' • ')
+      });
+    });
     return rows;
-  }, [vTableros, vTransformadores, vTransferencias, vSubestaciones]);
+  }, [vTableros, vTransformadores, vTransferencias, vSubestaciones, vVariadoresFrecuencia]);
 
   // Recomendaciones automáticas por defecto si el usuario no las personalizó aún
   const autoDefaultRecommendations = useMemo(() => {
@@ -777,6 +880,7 @@ export default function InformeCompiladoView() {
     pushRows(vTransferencias, 'TRANSFER', 'Unidad de transferencia inspeccionada en modos normal/emergencia y cableado de control.');
     pushRows(vTableros, 'TABLERO', 'Tablero de distribución inspeccionado conforme a norma CEN / COVENIN 200.');
     pushRows(vBancosCondensadores, 'BANCO_CONDENSADOR', 'Banco de compensación reactiva inspeccionado conforme.');
+    pushRows(vVariadoresFrecuencia, 'VARIADOR_FRECUENCIA', 'Variador de frecuencia, línea de salida y motor inspeccionados conforme a IEEE 519 / NEMA MG1.');
     pushRows(vCcmList, 'CCM', 'Centro de control de motores y gavetas verificados en campo.');
     pushRows(vSubestaciones, 'INSPECCION', 'Inspección técnica especializada registrada y evaluada en campo.');
     pushRows(vOtros, 'OTRO', 'Equipo especial inspeccionado y documentado en campo.');
@@ -789,6 +893,7 @@ export default function InformeCompiladoView() {
     vTransferencias,
     vTableros,
     vBancosCondensadores,
+    vVariadoresFrecuencia,
     vCcmList,
     vSubestaciones,
     vOtros,
@@ -850,6 +955,7 @@ export default function InformeCompiladoView() {
         vTransferencias,
         vTableros,
         vBancosCondensadores,
+        vVariadoresFrecuencia,
         vCcmList,
         vSubestaciones,
         vOtros,
@@ -1663,6 +1769,72 @@ export default function InformeCompiladoView() {
                 ) : (
                   <p className="text-[11px] text-slate-500 italic">No se registraron bancos de condensadores en este proyecto.</p>
                 )}
+              </div>
+            )}
+
+            {/* 2.7 Variadores de Frecuencia (VFD) y Motores Asociados */}
+            {showSec('VARIADOR_FRECUENCIA') && vVariadoresFrecuencia.length > 0 && (
+              <div className="space-y-2 break-inside-avoid">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-200 print:text-slate-800 flex items-center justify-between">
+                  <span>2.7 Variadores de Frecuencia (VFD) y Motores Asociados</span>
+                  <span className="text-[10px] text-slate-500 font-normal">Total: {vVariadoresFrecuencia.length}</span>
+                </h3>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[11px] text-left border border-slate-800 print:border-slate-300">
+                    <thead className="bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-400 print:bg-slate-100 print:text-slate-800">
+                      <tr>
+                        <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">ID / Variador</th>
+                        <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">Potencia / Tensión / Pulsos</th>
+                        <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">Filtro / Reactor (%)</th>
+                        <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">Conductor y Distancia</th>
+                        <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">Motor Alimentado (HP / Aisl.)</th>
+                        <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">Alimentado Por</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800 print:divide-slate-200 text-slate-300 print:text-slate-800">
+                      {vVariadoresFrecuencia.map((e) => {
+                        const dt = parseDtSafe(e.datosTecnicos);
+                        const vfd = dt.vfd || {};
+                        const filtro = dt.filtro || {};
+                        const linea = dt.lineaSalida || {};
+                        const motor = dt.motor || {};
+                        const potV = [
+                          vfd.potenciaHp ? `${vfd.potenciaHp} HP` : (vfd.potenciaKw ? `${vfd.potenciaKw} kW` : ''),
+                          vfd.voltajeEntrada || '',
+                          vfd.pulsos && vfd.pulsos !== 'N/A' ? vfd.pulsos : ''
+                        ].filter(Boolean).join(' • ') || '—';
+                        const filtroStr = filtro.posee === 'Sí'
+                          ? [filtro.tipo, filtro.porcentajeReactor && filtro.porcentajeReactor !== 'N/A' ? filtro.porcentajeReactor : ''].filter(Boolean).join(' ')
+                          : 'No posee';
+                        const cableStr = [
+                          linea.calibreFase ? `${linea.conductoresPorFase || '1x'}${linea.calibreFase}` : '',
+                          linea.distanciaMetros ? `${linea.distanciaMetros} m` : ''
+                        ].filter(Boolean).join(' • ') || '—';
+                        const motorStr = [
+                          motor.nombre || motor.aplicacion || '',
+                          motor.potenciaHp ? `${motor.potenciaHp} HP` : '',
+                          motor.claseAislamiento || ''
+                        ].filter(Boolean).join(' • ') || '—';
+                        return (
+                          <tr key={e.id} className="hover:bg-slate-900/50 print:hover:bg-transparent">
+                            <td className="py-1.5 px-2.5 font-bold">
+                              <span>{cleanElementName(e.nombre, e.id, e.codigo)}</span>{' '}
+                              <span className="text-[9px] font-mono text-fuchsia-400 print:text-slate-700">[{getElementCode(e, 'VARIADOR_FRECUENCIA')}]</span>
+                              {(vfd.marca || vfd.modelo) && (
+                                <div className="text-[10px] font-normal text-slate-400">{[vfd.marca, vfd.modelo].filter(Boolean).join(' ')}</div>
+                              )}
+                            </td>
+                            <td className="py-1.5 px-2.5 font-mono">{potV}</td>
+                            <td className="py-1.5 px-2.5">{filtroStr}</td>
+                            <td className="py-1.5 px-2.5 font-mono">{cableStr}</td>
+                            <td className="py-1.5 px-2.5">{motorStr}</td>
+                            <td className="py-1.5 px-2.5 text-[10px]">{cleanDisplayVal(resolveElementParentDisplay(e, todosElementosJerarquia))}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 

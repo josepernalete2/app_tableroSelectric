@@ -195,6 +195,32 @@ export const calcularPorcentajeAvance = (elemento, tipoElemento) => {
       break;
     }
 
+    case 'VARIADOR_FRECUENCIA': {
+      const vfd = dt.vfd || {};
+      const filtro = dt.filtro || {};
+      const linea = dt.lineaSalida || {};
+      const motor = dt.motor || {};
+      camposRelevantes = [
+        elemento.nombre,
+        elemento.ubicacion,
+        vfd.marca,
+        vfd.potenciaHp || vfd.potenciaKw,
+        vfd.voltajeEntrada,
+        vfd.pulsos,
+        filtro.posee,
+        linea.tipoConductor,
+        linea.calibreFase,
+        linea.distanciaMetros,
+        motor.nombre || motor.aplicacion,
+        motor.marca,
+        motor.voltaje,
+        motor.potenciaHp || motor.potenciaKw,
+        motor.claseAislamiento,
+        elemento.foto || elemento.fotoBlob || dt.fotografia
+      ];
+      break;
+    }
+
     case 'PUESTA_TIERRA':
     case 'SISTEMA_ATERRAMIENTO': {
       camposRelevantes = [

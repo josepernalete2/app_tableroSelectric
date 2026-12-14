@@ -42,5 +42,6 @@ export const PRESET_TIPOS_ELEMENTO = [
   { value: 'CCM', label: '🎛️ Centro de Control de Motores (CCM)' },
   { value: 'PUNTO_SUMINISTRO', label: '🌐 Punto de Suministro / Acometida Eléctrica' },
   { value: 'PUNTO_MEDICION', label: '📊 Punto de Medición / Medidor de Frontera' },
-  { value: 'BANCO_CONDENSADOR', label: '⚡ Banco de Condensadores' }
+  { value: 'BANCO_CONDENSADOR', label: '⚡ Banco de Condensadores' },
+  { value: 'VARIADOR_FRECUENCIA', label: '🎛️ Variador de Frecuencia (VFD / VSD)' }
 ];

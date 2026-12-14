@@ -13,6 +13,7 @@ const TIPOS_ELEMENTO_RAPIDO = [
   { value: 'SUBESTACION', label: '🏢 Subestación Eléctrica' },
   { value: 'GENERADOR', label: '🔋 Generador / Planta Eléctrica' },
   { value: 'BANCO_CONDENSADOR', label: '⚡ Banco de Condensadores' },
+  { value: 'VARIADOR_FRECUENCIA', label: '🎛️ Variador de Frecuencia (VFD)' },
   { value: 'PUESTA_TIERRA', label: '🛡️ Puesta a Tierra (SPAT)' },
   { value: 'OTRO', label: '📦 Otro Equipo / Carga' }
 ];

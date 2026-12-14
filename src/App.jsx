@@ -12,6 +12,7 @@ import SubestacionComponent from './components/SubestacionComponent';
 import PuntoMedicionComponent from './components/PuntoMedicionComponent';
 import CcmComponent from './components/CcmComponent';
 import TransferComponent from './components/TransferComponent';
+import VariadorFrecuenciaComponent from './components/VariadorFrecuenciaComponent';
 import FichaTecnicaComponent from './components/FichaTecnicaComponent';
 import InformeCompiladoView from './views/InformeCompiladoView';
 import ReportesView from './views/ReportesView';
@@ -470,6 +471,68 @@ const TableroWrapper = () => {
         <main className="flex-1 max-w-7xl print:max-w-none w-full mx-auto px-3 py-4 md:px-6 md:py-8 print:p-0">
           <TransferComponent
             transferData={element}
+            onUpdate={(updatedData) => updateElementoUnifilar(targetProyecto?.id || null, tableroId, updatedData)}
+            readOnly={user?.role === 'CLIENT'}
+          />
+        </main>
+      </div>
+    );
+  }
+
+  // 1.4 Renderizar Variador de Frecuencia (VARIADOR_FRECUENCIA / VFD)
+  if (element && element.tipoElemento === 'VARIADOR_FRECUENCIA') {
+    return (
+      <div className="min-h-screen print:min-h-0 bg-slate-900 print:bg-white text-slate-100 print:text-slate-950 flex flex-col print:block antialiased">
+        <header className="bg-slate-950 border-b border-slate-800 px-4 py-3 md:px-6 md:py-4 flex items-center justify-between shadow-md no-print">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => navigate(backPath)}
+              className="p-2 hover:bg-slate-900 rounded-xl text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+              title="Volver al Proyecto"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div>
+              <span className="text-[10px] text-fuchsia-400 font-bold uppercase tracking-wider">
+                Variador de Frecuencia (VFD / VSD)
+              </span>
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-base font-bold text-slate-100 animate-fade-in">
+                  {cleanElementName(element.nombre, element.id, element.codigo)}
+                </h1>
+                <span className="font-mono font-black text-fuchsia-300 bg-slate-900 border border-fuchsia-500/30 px-2.5 py-0.5 rounded-lg text-xs shadow-sm">
+                  {element.codigo || getElementCode(element, 'VARIADOR_FRECUENCIA')}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <button
+              onClick={() => window.print()}
+              className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 rounded-xl transition-all cursor-pointer flex items-center gap-2 text-xs font-black shadow-sm"
+              title="Guardar como PDF o Imprimir este Variador"
+            >
+              <Printer className="w-4 h-4" />
+              <span className="hidden sm:inline">Guardar PDF</span>
+            </button>
+            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl">
+              <User className="w-4 h-4 text-slate-400" />
+              <span className="text-xs font-semibold text-slate-300">{user?.email}</span>
+            </div>
+            <button
+              onClick={handleLogout}
+              className="p-2.5 bg-slate-900 hover:bg-red-950/40 hover:text-red-400 border border-slate-800 hover:border-red-900/60 rounded-xl transition-all cursor-pointer"
+              title="Cerrar Sesión"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 max-w-7xl print:max-w-none w-full mx-auto px-3 py-4 md:px-6 md:py-8 print:p-0">
+          <VariadorFrecuenciaComponent
+            vfdData={element}
             onUpdate={(updatedData) => updateElementoUnifilar(targetProyecto?.id || null, tableroId, updatedData)}
             readOnly={user?.role === 'CLIENT'}
           />

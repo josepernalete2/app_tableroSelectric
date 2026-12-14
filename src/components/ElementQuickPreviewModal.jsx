@@ -49,6 +49,8 @@ const getTypeMeta = (tipo) => {
       return { label: 'Transferencia (ATS / MTS)', icon: ArrowRightLeft, badge: 'bg-teal-500/15 text-teal-300 border-teal-500/40', accent: 'text-teal-400' };
     case 'BANCO_CONDENSADOR':
       return { label: 'Banco de Condensadores', icon: Gauge, badge: 'bg-amber-500/15 text-amber-300 border-amber-500/40', accent: 'text-amber-400' };
+    case 'VARIADOR_FRECUENCIA':
+      return { label: 'Variador de Frecuencia (VFD)', icon: Cpu, badge: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/40', accent: 'text-fuchsia-400' };
     case 'PUNTO_MEDICION':
     case 'PUNTO_SUMINISTRO':
       return { label: 'Punto de Suministro / Medición', icon: Radio, badge: 'bg-blue-500/15 text-blue-300 border-blue-500/40', accent: 'text-blue-400' };

@@ -19,6 +19,9 @@ export default defineConfig(({ mode }) => {
         filename: 'sw.js',
         registerType: 'autoUpdate',
         injectRegister: null, // Registro controlado en main.jsx
+        injectManifest: {
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
+        },
         manifestFilename: 'manifest.json',
         manifest: {
           name: 'Tablero Selectric',

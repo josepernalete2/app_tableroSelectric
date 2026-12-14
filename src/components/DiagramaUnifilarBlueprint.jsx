@@ -5,6 +5,20 @@ import CustomCombobox from './CustomCombobox';
 
 const CROP_STORAGE_PREFIX = 'selectric_unifilar_crop_';
 
+const parseNodeDt = (node) => {
+  const raw = node?.datosTecnicos;
+  if (!raw) return {};
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return typeof raw === 'object' ? raw : {};
+};
+
 export function getSavedDiagramCrop(proyectoId) {
   if (!proyectoId || typeof window === 'undefined') return null;
   try {
@@ -96,6 +110,7 @@ export function computeDiagramBounds(nodes = [], getNodeCoords, emergencyLinks =
     const pos = getNodeCoords(n.id);
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return;
     const isTab = (n.tipoElemento || 'TABLERO').toUpperCase() === 'TABLERO';
+    const isVfd = (n.tipoElemento || '').toUpperCase() === 'VARIADOR_FRECUENCIA';
     const isExp = isTab && (viewMode === 'circuits' || expandedSet.has(n.id));
     const cab = isExp ? getExpandedCabinetMetrics(n) : null;
     const hasKids = Array.isArray(n.children) && n.children.length > 0;
@@ -105,6 +120,11 @@ export function computeDiagramBounds(nodes = [], getNodeCoords, emergencyLinks =
       rawMaxX = Math.max(rawMaxX, pos.x + cab.boxW / 2 + 25);
       rawMinY = Math.min(rawMinY, pos.y - 52);
       rawMaxY = Math.max(rawMaxY, pos.y + cab.boxH + 40);
+    } else if (isVfd) {
+      rawMinX = Math.min(rawMinX, pos.x - 110);
+      rawMaxX = Math.max(rawMaxX, pos.x + 195);
+      rawMinY = Math.min(rawMinY, pos.y - 58);
+      rawMaxY = Math.max(rawMaxY, pos.y + 135);
     } else if (hasKids) {
       rawMinX = Math.min(rawMinX, pos.x - 85);
       rawMaxX = Math.max(rawMaxX, pos.x + 175);
@@ -263,6 +283,13 @@ function getNodeTechSubtitle(node) {
     const kvar = dt.potenciaReactivaTotal || dt.kvarTotal || '';
     const v = dt.tensionNominal || dt.tensionCondensador || '';
     return [kvar ? `${kvar}${/kvar/i.test(String(kvar)) ? '' : ' kVAR'}` : '', v].filter(Boolean).join(' • ');
+  }
+  if (tipo === 'VARIADOR_FRECUENCIA') {
+    const vfd = dt.vfd || {};
+    const hp = vfd.potenciaHp ? `${vfd.potenciaHp} HP` : (vfd.potenciaKw ? `${vfd.potenciaKw} kW` : '');
+    const v = vfd.voltajeEntrada || '';
+    const pulsos = vfd.pulsos && vfd.pulsos !== 'N/A' ? vfd.pulsos : '';
+    return [hp, v, pulsos].filter(Boolean).join(' • ');
   }
   return dt.tensionNominal || node?.nivelTension || '';
 }
@@ -905,6 +932,7 @@ export default function DiagramaUnifilarBlueprint({
     TRANSFER: 5,
     TABLERO: 6,
     CCM: 7,
+    VARIADOR_FRECUENCIA: 7,
     BANCO_CONDENSADOR: 8,
     PUESTA_TIERRA: 9,
     OTRO: 10
@@ -1470,6 +1498,103 @@ export default function DiagramaUnifilarBlueprint({
             <line x1="0" y1="5" x2="0" y2="24" stroke={capacitorColor} strokeWidth="2" />
           </g>
         );
+      case 'VARIADOR_FRECUENCIA': {
+        const dt = parseNodeDt(node);
+        const filtro = dt.filtro || {};
+        const linea = dt.lineaSalida || {};
+        const motor = dt.motor || {};
+        const hasFiltro = filtro.posee === 'Sí';
+        const filtroTag = hasFiltro
+          ? [
+              String(filtro.tipo || '').toLowerCase().includes('senoidal')
+                ? 'SINE'
+                : String(filtro.tipo || '').toLowerCase().includes('dv/dt')
+                  ? 'dV/dt'
+                  : 'REACT',
+              filtro.porcentajeReactor && filtro.porcentajeReactor !== 'N/A' ? filtro.porcentajeReactor : ''
+            ].filter(Boolean).join(' ')
+          : '';
+        const cableTag = [
+          linea.calibreFase ? `${linea.conductoresPorFase || '1x'}${linea.calibreFase}` : '',
+          linea.distanciaMetros ? `${linea.distanciaMetros} m` : ''
+        ].filter(Boolean).join(' • ');
+        const motorTitle = motor.nombre || motor.aplicacion || 'Motor';
+        const motorSub = [
+          motor.potenciaHp ? `${motor.potenciaHp} HP` : (motor.potenciaKw ? `${motor.potenciaKw} kW` : ''),
+          motor.voltaje || '',
+          motor.claseAislamiento ? String(motor.claseAislamiento).split('(')[0].trim() : ''
+        ].filter(Boolean).join(' • ');
+        const vfdStroke = isPrint ? '#000000' : '#e879f9';
+        const cableStroke = isPrint ? '#000000' : '#38bdf8';
+        const motorStroke = isPrint ? '#000000' : '#34d399';
+        const plateFill = isPrint ? '#ffffff' : '#020617';
+
+        return (
+          <g>
+            {/* Borne de entrada superior */}
+            <line x1="0" y1="-24" x2="0" y2="-18" stroke={vfdStroke} strokeWidth="2" />
+            {/* Cuerpo VFD */}
+            <rect x="-24" y="-18" width="48" height="34" rx="3" fill={isPrint ? '#ffffff' : '#1e1b4b'} stroke={vfdStroke} strokeWidth="2.2" />
+            <line x1="-24" y1="16" x2="24" y2="-18" stroke={vfdStroke} strokeWidth="1" strokeDasharray="3,2" opacity="0.45" />
+            <text x="0" y="-1" textAnchor="middle" fill={vfdStroke} fontSize="10.5" fontWeight="bold" className="font-mono">VFD</text>
+            <text x="0" y="11" textAnchor="middle" fill={vfdStroke} fontSize="7.5" fontWeight="bold" className="font-mono">~ / f~</text>
+
+            {/* Indicador de Filtro / Reactor (3 arcos en serie) */}
+            {hasFiltro ? (
+              <g>
+                <path
+                  d="M 0 16 A 3.5 3.5 0 0 1 0 21 A 3.5 3.5 0 0 1 0 26 A 3.5 3.5 0 0 1 0 31"
+                  fill="none"
+                  stroke={vfdStroke}
+                  strokeWidth="2"
+                />
+                {filtroTag && (
+                  <g transform="translate(-8, 25)">
+                    <rect x="-44" y="-8" width="42" height="12" rx="2" fill={plateFill} opacity={isPrint ? 1 : 0.85} />
+                    <text x="-4" y="1" textAnchor="end" fontSize="7.5" fontWeight="bold" fill={vfdStroke} className="font-mono">
+                      {filtroTag}
+                    </text>
+                  </g>
+                )}
+                <line x1="0" y1="31" x2="0" y2="66" stroke={cableStroke} strokeWidth="2" strokeDasharray="5,2" />
+              </g>
+            ) : (
+              <line x1="0" y1="16" x2="0" y2="66" stroke={cableStroke} strokeWidth="2" strokeDasharray="5,2" />
+            )}
+
+            {/* Punta de flecha llegando al Motor */}
+            <polygon points="-4,62 4,62 0,68" fill={cableStroke} />
+
+            {/* Etiqueta compacta de Cable / Distancia a la derecha del tramo */}
+            {cableTag && (
+              <g transform="translate(8, 46)">
+                <rect x="-2" y="-9" width={Math.max(58, cableTag.length * 5.2 + 8)} height="13" rx="2" fill={plateFill} stroke={isPrint ? '#cbd5e1' : '#1e293b'} strokeWidth="0.7" />
+                <text x="2" y="0.5" textAnchor="start" fontSize="8" fontWeight="bold" fill={cableStroke} className="font-mono">
+                  {cableTag}
+                </text>
+              </g>
+            )}
+
+            {/* Símbolo del Motor (M) */}
+            <circle cx="0" cy="84" r="16" fill={isPrint ? '#ffffff' : '#052e16'} stroke={motorStroke} strokeWidth="2.2" />
+            <text x="0" y="84" textAnchor="middle" fill={motorStroke} fontSize="11" fontWeight="bold" className="font-mono">M</text>
+            <text x="0" y="94" textAnchor="middle" fill={motorStroke} fontSize="7" fontWeight="bold" className="font-mono">3~</text>
+
+            {/* Rótulo del Motor a la derecha sin pisar líneas */}
+            <g transform="translate(22, 81)">
+              <rect x="-2" y="-9" width="128" height={motorSub ? 22 : 12} rx="2" fill={plateFill} opacity={isPrint ? 1 : 0.85} />
+              <text x="1" y="0" textAnchor="start" fontSize="8.5" fontWeight="bold" fill={isPrint ? '#0f172a' : '#e2e8f0'} className="font-sans">
+                {String(motorTitle).slice(0, 22)}
+              </text>
+              {motorSub && (
+                <text x="1" y="10" textAnchor="start" fontSize="7.5" fontWeight="bold" fill={motorStroke} className="font-mono">
+                  {String(motorSub).slice(0, 26)}
+                </text>
+              )}
+            </g>
+          </g>
+        );
+      }
       case 'CCM':
         return (
           <g>
@@ -2271,8 +2396,8 @@ export default function DiagramaUnifilarBlueprint({
                       {getElementCode(node, node.tipoElemento)}
                     </text>
 
-                    {/* Nombre real y subtítulo técnico: a la derecha si tiene hijos saliendo abajo (cero colisión con cable) */}
-                    {!cabMetrics && hasChildren ? (
+                    {/* Nombre real y subtítulo técnico: a la derecha si tiene hijos saliendo abajo o es VFD compuesto (cero colisión con cable) */}
+                    {!cabMetrics && (hasChildren || node.tipoElemento === 'VARIADOR_FRECUENCIA') ? (
                       <g transform="translate(34, -6)">
                         <rect
                           x="-4"
@@ -2531,6 +2656,20 @@ export default function DiagramaUnifilarBlueprint({
                   <text x="12" y="14" textAnchor="middle" fontSize="5.5" fontWeight="bold">MCC</text>
                 </svg>
                 <span>CCM (MCC)</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <svg width="24" height="24" className="overflow-visible shrink-0">
+                  <rect x="2" y="5" width="20" height="14" rx="2" fill="none" stroke="black" strokeWidth="1.5" />
+                  <text x="12" y="14.5" textAnchor="middle" fontSize="6" fontWeight="bold">VFD</text>
+                </svg>
+                <span>Variador (VFD)</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <svg width="24" height="24" className="overflow-visible shrink-0">
+                  <circle cx="12" cy="12" r="9" fill="none" stroke="black" strokeWidth="1.5" />
+                  <text x="12" y="15.5" textAnchor="middle" fontSize="9.5" fontWeight="bold">M</text>
+                </svg>
+                <span>Motor (M)</span>
               </div>
               <div className="flex items-center gap-2">
                 <svg width="24" height="24" className="overflow-visible shrink-0">

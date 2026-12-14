@@ -600,3 +600,112 @@ export function buildCatalogoArtefactosOptions(catalogoStore = [], catFiltro = '
 
   return sortOptionsByMode(mapped, 'alpha');
 }
+
+// ============================================================================
+// 6. LISTAS MAESTRAS PARA VARIADORES DE FRECUENCIA (VFD / VSD) Y MOTORES
+// ============================================================================
+export const UNIVERSAL_VFD_MARCAS = sortOptionsByMode([
+  'ABB',
+  'ALLEN-BRADLEY',
+  'DANFOSS',
+  'DELTA',
+  'EATON',
+  'HEBEI JERRY',
+  'SCHNEIDER ELECTRIC',
+  'SIEMENS',
+  'TOP',
+  'WEG',
+  'YASKAWA'
+], 'alpha');
+
+export const UNIVERSAL_VFD_PULSOS = [
+  '6 Pulsos',
+  '12 Pulsos',
+  '18 Pulsos',
+  'AFE (Active Front End)',
+  'N/A'
+];
+
+export const UNIVERSAL_VFD_FILTRO_TIPOS = [
+  'Filtro dV/dt',
+  'Filtro Senoidal (Sine Wave)',
+  'Reactor de Salida (Carga)',
+  'Reactor de Línea (Entrada)',
+  'Filtro Pasivo de Armónicos',
+  'Filtro Activo',
+  'Ninguno'
+];
+
+export const UNIVERSAL_VFD_REACTOR_PCT = [
+  '2%',
+  '3%',
+  '4%',
+  '5%',
+  'N/A'
+];
+
+export const UNIVERSAL_VFD_CABLE_TIPOS = [
+  'Cable VFD Apantallado (Shielded)',
+  'Cable Flexible / Portátil (SOOW / W / G-GC)',
+  'THHN / THWN-2',
+  'XHHW-2',
+  'Armado (MC / Teck)'
+];
+
+export const UNIVERSAL_VFD_CANALIZACIONES = [
+  'Bandeja Portacables',
+  'Tubería Conduit',
+  'Trinchera / Subterráneo',
+  'Superficial / Tendido en Terreno',
+  'Aéreo'
+];
+
+export const UNIVERSAL_VFD_ESTADO_CABLEADO = [
+  'Conforme',
+  'Tendido sin canalización / expuesto',
+  'Enrollado con longitud excedente',
+  'Con empalmes',
+  'Aislamiento deteriorado'
+];
+
+export const UNIVERSAL_VFD_GABINETES = [
+  'NEMA 1',
+  'NEMA 3R',
+  'NEMA 4',
+  'NEMA 4X',
+  'IP20',
+  'IP54',
+  'IP65'
+];
+
+export const UNIVERSAL_VFD_VENTILACION = [
+  'Forzada',
+  'Natural',
+  'Aire Acondicionado'
+];
+
+export const UNIVERSAL_MOTOR_AISLAMIENTO = [
+  'Clase B (130 °C)',
+  'Clase F (155 °C)',
+  'Clase H (180 °C)',
+  'Inverter Duty (NEMA MG1 Parte 31)'
+];
+
+export const UNIVERSAL_MOTOR_APLICACIONES = [
+  'Agitador',
+  'Bomba BCP',
+  'Bomba Centrífuga',
+  'Compresor',
+  'Ventilador',
+  'Otro'
+];
+
+export const UNIVERSAL_MOTOR_MARCAS = sortOptionsByMode([
+  'ABB',
+  'BALDOR',
+  'MARATHON',
+  'SIEMENS',
+  'TECO-WESTINGHOUSE',
+  'US MOTORS',
+  'WEG'
+], 'alpha');

@@ -441,6 +441,7 @@ export const ProyectoView = () => {
     CCM: { label: 'CCM Motores', emoji: '⚙️' },
     TABLERO: { label: 'Tableros / Paneles Eléctricos', emoji: '⚡' },
     BANCO_CONDENSADOR: { label: 'Bancos de Condensadores', emoji: '⚡' },
+    VARIADOR_FRECUENCIA: { label: 'Variadores de Frecuencia (VFD)', emoji: '🎛️' },
     PUESTA_TIERRA: { label: 'Puesta a Tierra', emoji: '🛡️' },
     TERMOGRAFICA: { label: 'Inspección Termográfica', emoji: '🔥' },
     SISTEMA_ATERRAMIENTO: { label: 'Sistema de Aterramiento (SPAT)', emoji: '🛡️' },
@@ -616,9 +617,10 @@ export const ProyectoView = () => {
       { id: 'TRANSFER', label: 'Transferencias', count: countFor((t) => t === 'TRANSFER') },
       { id: 'GENERADOR', label: 'Generadores', count: countFor((t) => t === 'GENERADOR') },
       { id: 'CCM', label: 'CCM', count: countFor((t) => t === 'CCM') },
-      { id: 'BANCO_CONDENSADOR', label: 'Banco Cond.', count: countFor((t) => t === 'BANCO_CONDENSADOR') }
+      { id: 'BANCO_CONDENSADOR', label: 'Banco Cond.', count: countFor((t) => t === 'BANCO_CONDENSADOR') },
+      { id: 'VARIADOR_FRECUENCIA', label: 'Variadores VFD', count: countFor((t) => t === 'VARIADOR_FRECUENCIA') }
     ];
-    const covered = new Set(['TABLERO', 'PUNTO_SUMINISTRO', 'PUNTO_MEDICION', 'TRANSFORMADOR', 'TRANSFER', 'GENERADOR', 'CCM', 'BANCO_CONDENSADOR']);
+    const covered = new Set(['TABLERO', 'PUNTO_SUMINISTRO', 'PUNTO_MEDICION', 'TRANSFORMADOR', 'TRANSFER', 'GENERADOR', 'CCM', 'BANCO_CONDENSADOR', 'VARIADOR_FRECUENCIA']);
     const extraCounts = new Map();
     equiposRegistrados.forEach((el) => {
       const t = normalizeTipo(el);
@@ -2729,7 +2731,8 @@ export const ProyectoView = () => {
                     { id: 'TRANSFORMADOR', label: '🔄 TRANSFORMADOR' },
                     { id: 'TRANSFER', label: '🔀 TRANSFERENCIA' },
                     { id: 'CCM', label: '⚙️ CCM (MOTORES)' },
-                    { id: 'BANCO_CONDENSADOR', label: '⚡ BANCO COND.' }
+                    { id: 'BANCO_CONDENSADOR', label: '⚡ BANCO COND.' },
+                    { id: 'VARIADOR_FRECUENCIA', label: '🎛️ VARIADOR VFD' }
                   ].map((t) => (
                     <button
                       key={t.id}
