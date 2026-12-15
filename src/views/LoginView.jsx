@@ -51,7 +51,7 @@ export const LoginView = () => {
     <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">
       {/* Tarjeta de Login */}
       <div className="w-full max-w-md bg-slate-950 border border-slate-800 rounded-2xl p-8 shadow-2xl flex flex-col justify-between">
-        
+
         {/* Cabecera */}
         <div className="text-center space-y-2 mb-8">
           <div className="inline-flex bg-amber-500 text-slate-950 p-3 rounded-2xl shadow-lg shadow-amber-500/20 mb-2">
@@ -68,11 +68,10 @@ export const LoginView = () => {
         {/* Formulario */}
         <form onSubmit={handleSubmit} className="space-y-6">
           {error && (
-            <div className={`p-4 rounded-xl text-xs flex items-start gap-2.5 leading-relaxed ${
-              isNetworkError 
-                ? 'bg-amber-950/40 border border-amber-800/80 text-amber-300' 
-                : 'bg-red-950/40 border border-red-800/80 text-red-400'
-            }`}>
+            <div className={`p-4 rounded-xl text-xs flex items-start gap-2.5 leading-relaxed ${isNetworkError
+              ? 'bg-amber-950/40 border border-amber-800/80 text-amber-300'
+              : 'bg-red-950/40 border border-red-800/80 text-red-400'
+              }`}>
               {isNetworkError ? (
                 <WifiOff className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
               ) : (

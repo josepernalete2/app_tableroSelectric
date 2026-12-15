@@ -121,9 +121,9 @@ app.set('connectedUsers', connectedUsers);
 
 // Middleware de autenticación estricto para conexiones WebSocket (SEC-05)
 io.use((socket, next) => {
-  const token = socket.handshake.auth?.token || 
-                socket.handshake.headers?.authorization?.replace('Bearer ', '') ||
-                socket.handshake.query?.token;
+  const token = socket.handshake.auth?.token ||
+    socket.handshake.headers?.authorization?.replace('Bearer ', '') ||
+    socket.handshake.query?.token;
 
   if (!token) {
     return next(new Error('Autenticación requerida: debe proporcionar un token JWT para conectar a WebSocket'));
@@ -241,8 +241,8 @@ app.use((err, req, res, next) => {
   console.error("❌ ERROR EN EL SERVIDOR:", err.stack);
   const isDev = process.env.NODE_ENV !== 'production';
 
-  res.status(err.status || 500).json({ 
-    ok: false, 
+  res.status(err.status || 500).json({
+    ok: false,
     error: err.status ? err.message : "Error interno del servidor",
     ...(isDev ? { detalle: err.message, stack: err.stack } : {})
   });
@@ -257,4 +257,4 @@ if (!process.env.VERCEL) {
 }
 
 export { app, server, io };
-export default app;
+export default app;

@@ -7,17 +7,17 @@ import { API_BASE_URL } from '../utils/api';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { getStoredTheme, applyTheme, THEME_STORAGE_KEY } from '../utils/theme';
 import CustomCombobox from './CustomCombobox';
-import { 
-  Briefcase, 
-  TrendingUp, 
-  Database, 
-  LogOut, 
-  Menu, 
-  X, 
-  Zap, 
-  User, 
-  UploadCloud, 
-  Download, 
+import {
+  Briefcase,
+  TrendingUp,
+  Database,
+  LogOut,
+  Menu,
+  X,
+  Zap,
+  User,
+  UploadCloud,
+  Download,
   RefreshCw,
   FileText,
   Clock,
@@ -40,11 +40,11 @@ import {
 
 export const SidebarLayout = () => {
   const isChatEnabled = false;
-  const { 
-    user, 
+  const {
+    user,
     token,
-    logout, 
-    companies, 
+    logout,
+    companies,
     importCompanies,
     usersList,
     addUser,
@@ -60,18 +60,18 @@ export const SidebarLayout = () => {
     fetchMessagesList,
     showToast
   } = useStore();
-  
+
   const { confirm } = useConfirm();
-  
+
   const navigate = useNavigate();
   const location = useLocation();
-  
+
   // Control de instalación PWA en tablets y navegadores
   const { isInstallable, isInstalled, promptInstall } = usePWAInstall();
 
   // Menú móvil
   const [isMobileOpen, setIsMobileOpen] = useState(false);
-  
+
   // Modales
   const [showReportsModal, setShowReportsModal] = useState(false);
   const [showUsersModal, setShowUsersModal] = useState(false);
@@ -348,7 +348,7 @@ export const SidebarLayout = () => {
 
   return (
     <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col lg:flex-row antialiased print:min-h-0 print:bg-white print:text-slate-950 print:block">
-      
+
       {/* 1. TOP BAR MÓVIL (no-print) */}
       <header className="lg:hidden bg-slate-950/90 border-b border-slate-800/80 px-4 py-3 flex items-center justify-between shadow-md shrink-0 no-print sticky top-0 z-40 backdrop-blur-md">
         <Link to="/" className="flex items-center gap-2">
@@ -407,18 +407,17 @@ export const SidebarLayout = () => {
               <div className="space-y-2">
                 {navLinks.map((link) => {
                   const Icon = link.icon;
-                  const isActive = link.path 
+                  const isActive = link.path
                     ? (location.pathname === link.path || (link.path === '/backups' && location.pathname === '/backup'))
                     : false;
                   return link.path ? (
                     <Link
                       key={link.name}
                       to={link.path}
-                      className={`flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold transition-all border ${
-                        isActive
-                          ? 'bg-amber-500/10 border-amber-500/30 text-amber-400'
-                          : 'bg-transparent border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-                      }`}
+                      className={`flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold transition-all border ${isActive
+                        ? 'bg-amber-500/10 border-amber-500/30 text-amber-400'
+                        : 'bg-transparent border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+                        }`}
                     >
                       <Icon className="w-4 h-4" />
                       <span>{link.name}</span>
@@ -494,10 +493,9 @@ export const SidebarLayout = () => {
       )}
 
       {/* 3. SIDEBAR ESCRITORIO FIJO (no-print) */}
-      <aside className={`relative hidden lg:flex bg-slate-950 border-r border-slate-800/80 flex-col justify-between shrink-0 no-print sticky top-0 h-screen select-none transition-all duration-300 ${
-        isSidebarCollapsed ? 'w-20 p-4' : 'w-64 p-6'
-      }`}>
-        
+      <aside className={`relative hidden lg:flex bg-slate-950 border-r border-slate-800/80 flex-col justify-between shrink-0 no-print sticky top-0 h-screen select-none transition-all duration-300 ${isSidebarCollapsed ? 'w-20 p-4' : 'w-64 p-6'
+        }`}>
+
         {/* Botón de Colapso Flotante en el Borde */}
         <button
           onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
@@ -532,7 +530,7 @@ export const SidebarLayout = () => {
             )}
             {navLinks.map((link) => {
               const Icon = link.icon;
-              const isActive = link.path 
+              const isActive = link.path
                 ? (location.pathname === link.path || (link.path === '/backups' && location.pathname === '/backup'))
                 : false;
               return link.path ? (
@@ -540,13 +538,11 @@ export const SidebarLayout = () => {
                   key={link.name}
                   to={link.path}
                   title={isSidebarCollapsed ? link.name : undefined}
-                  className={`flex items-center rounded-xl text-xs font-bold transition-all border ${
-                    isSidebarCollapsed ? 'justify-center p-3' : 'gap-3 px-4.5 py-3'
-                  }  ${
-                    isActive
+                  className={`flex items-center rounded-xl text-xs font-bold transition-all border ${isSidebarCollapsed ? 'justify-center p-3' : 'gap-3 px-4.5 py-3'
+                    }  ${isActive
                       ? 'bg-amber-500/10 border-amber-500/30 text-amber-400'
                       : 'bg-transparent border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-                  }`}
+                    }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
                   {!isSidebarCollapsed && <span className="animate-in fade-in duration-200">{link.name}</span>}
@@ -556,9 +552,8 @@ export const SidebarLayout = () => {
                   key={link.name}
                   onClick={link.onClick}
                   title={isSidebarCollapsed ? link.name : undefined}
-                  className={`w-full flex items-center rounded-xl text-xs font-bold transition-all border bg-transparent border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900 text-left cursor-pointer relative ${
-                    isSidebarCollapsed ? 'justify-center p-3' : 'gap-3 px-4.5 py-3'
-                  }`}
+                  className={`w-full flex items-center rounded-xl text-xs font-bold transition-all border bg-transparent border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900 text-left cursor-pointer relative ${isSidebarCollapsed ? 'justify-center p-3' : 'gap-3 px-4.5 py-3'
+                    }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
                   {!isSidebarCollapsed && <span className="animate-in fade-in duration-200">{link.name}</span>}
@@ -585,9 +580,8 @@ export const SidebarLayout = () => {
             onClick={handleToggleTheme}
             aria-label={themeMode === 'dark' ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro'}
             title={themeMode === 'dark' ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro'}
-            className={`w-full flex items-center bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl transition-all cursor-pointer text-xs font-bold text-slate-200 ${
-              isSidebarCollapsed ? 'justify-center p-3' : 'justify-between gap-2 px-3 py-2.5'
-            }`}
+            className={`w-full flex items-center bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl transition-all cursor-pointer text-xs font-bold text-slate-200 ${isSidebarCollapsed ? 'justify-center p-3' : 'justify-between gap-2 px-3 py-2.5'
+              }`}
           >
             <span className="flex items-center gap-2.5 min-w-0">
               {themeMode === 'dark' ? (
@@ -613,18 +607,16 @@ export const SidebarLayout = () => {
             <button
               onClick={promptInstall}
               title={isSidebarCollapsed ? "Instalar App (PWA)" : undefined}
-              className={`w-full flex items-center bg-gradient-to-r from-amber-500/20 to-amber-600/10 hover:from-amber-500/30 hover:to-amber-600/20 border border-amber-500/40 rounded-xl transition-all cursor-pointer text-xs font-black text-amber-400 shadow-sm active:scale-98 ${
-                isSidebarCollapsed ? 'justify-center p-3' : 'gap-2.5 px-3 py-2.5'
-              }`}
+              className={`w-full flex items-center bg-gradient-to-r from-amber-500/20 to-amber-600/10 hover:from-amber-500/30 hover:to-amber-600/20 border border-amber-500/40 rounded-xl transition-all cursor-pointer text-xs font-black text-amber-400 shadow-sm active:scale-98 ${isSidebarCollapsed ? 'justify-center p-3' : 'gap-2.5 px-3 py-2.5'
+                }`}
             >
               <Download className="w-4 h-4 text-amber-400 shrink-0 animate-bounce" />
               {!isSidebarCollapsed && <span className="animate-in fade-in duration-200">Instalar App (PWA)</span>}
             </button>
           )}
 
-          <div className={`flex items-center bg-slate-900/60 border border-slate-850 rounded-xl ${
-            isSidebarCollapsed ? 'justify-center p-2.5' : 'gap-3 px-3 py-2.5'
-          }`}>
+          <div className={`flex items-center bg-slate-900/60 border border-slate-850 rounded-xl ${isSidebarCollapsed ? 'justify-center p-2.5' : 'gap-3 px-3 py-2.5'
+            }`}>
             <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center shrink-0">
               <User className="w-4.5 h-4.5 text-amber-500" />
             </div>
@@ -641,9 +633,8 @@ export const SidebarLayout = () => {
           <button
             onClick={handleLogout}
             title={isSidebarCollapsed ? "Cerrar Sesión" : undefined}
-            className={`w-full flex items-center justify-center bg-slate-900 hover:bg-red-955/20 hover:text-red-400 border border-slate-800 hover:border-red-900/40 rounded-xl transition-all cursor-pointer text-xs font-bold text-slate-400 ${
-              isSidebarCollapsed ? 'p-3' : 'gap-2 py-3'
-            }`}
+            className={`w-full flex items-center justify-center bg-slate-900 hover:bg-red-955/20 hover:text-red-400 border border-slate-800 hover:border-red-900/40 rounded-xl transition-all cursor-pointer text-xs font-bold text-slate-400 ${isSidebarCollapsed ? 'p-3' : 'gap-2 py-3'
+              }`}
           >
             <LogOut className="w-4 h-4 shrink-0" />
             {!isSidebarCollapsed && <span className="animate-in fade-in duration-200">Cerrar Sesión</span>}
@@ -660,14 +651,14 @@ export const SidebarLayout = () => {
       {showReportsModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 no-print">
           <div className="absolute inset-0 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200" />
-          
+
           <div className="relative w-full max-w-lg bg-slate-950 border border-slate-800 rounded-2xl shadow-2xl p-6 overflow-hidden animate-in zoom-in-95 duration-200">
             <div className="flex justify-between items-center pb-4 border-b border-slate-800">
               <h3 className="text-sm font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
                 <Sparkles className="w-5 h-5 text-amber-500" />
                 Reportes Futuros y Analíticas IA
               </h3>
-              <button 
+              <button
                 onClick={() => setShowReportsModal(false)}
                 className="p-1.5 hover:bg-slate-900 rounded-lg text-slate-550 transition-colors cursor-pointer"
               >
@@ -733,14 +724,14 @@ export const SidebarLayout = () => {
       {showUsersModal && user?.role === 'ADMIN' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 no-print">
           <div className="absolute inset-0 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200" />
-          
+
           <div className="relative w-full max-w-4xl bg-slate-950 border border-slate-800 rounded-2xl shadow-2xl p-6 overflow-hidden animate-in zoom-in-95 duration-200 max-h-[90vh] flex flex-col">
             <div className="flex justify-between items-center pb-4 border-b border-slate-800 shrink-0">
               <h3 className="text-sm font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
                 <Users className="w-5 h-5 text-amber-500" />
                 Gestión de Usuarios y Roles
               </h3>
-              <button 
+              <button
                 onClick={() => {
                   setEditingUserId(null);
                   setShowUsersModal(false);
@@ -752,7 +743,7 @@ export const SidebarLayout = () => {
             </div>
 
             <div className="mt-4 grid grid-cols-1 lg:grid-cols-5 gap-6 overflow-y-auto pr-1 flex-1 py-2">
-              
+
               {/* Formulario de registro (col-span-2) */}
               <div className="lg:col-span-2 space-y-4 bg-slate-900/40 p-4 rounded-xl border border-slate-850 h-fit">
                 <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wide border-l-2 border-amber-500 pl-2">
@@ -1046,7 +1037,7 @@ export const SidebarLayout = () => {
       {showChatModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 no-print">
           <div className="absolute inset-0 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200" />
-          
+
           {!isChatEnabled ? (
             /* Pantalla de bloqueo: Módulo en Desarrollo */
             <div className="relative w-full max-w-md bg-slate-950 border border-slate-800 rounded-2xl shadow-2xl p-6 overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col items-center text-center space-y-6">
@@ -1055,7 +1046,7 @@ export const SidebarLayout = () => {
                   <MessageSquare className="w-5 h-5 text-amber-500" />
                   Chat de Soporte e Inspección
                 </h3>
-                <button 
+                <button
                   onClick={() => setShowChatModal(false)}
                   className="p-1.5 hover:bg-slate-900 rounded-lg text-slate-500 transition-colors cursor-pointer"
                 >
@@ -1071,7 +1062,7 @@ export const SidebarLayout = () => {
                 <p className="text-xs text-slate-400 max-w-sm leading-relaxed">
                   Estamos construyendo un canal de soporte y mensajería en tiempo real para conectar a inspectores, administradores y clientes. Este módulo estará disponible próximamente.
                 </p>
-                
+
                 <div className="w-full bg-slate-900/40 border border-slate-850 rounded-xl p-4 text-left mt-2 space-y-2">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-amber-500">Características en Desarrollo:</p>
                   <ul className="text-[11px] text-slate-350 space-y-1.5 list-disc pl-4 font-sans">
@@ -1097,7 +1088,7 @@ export const SidebarLayout = () => {
                   <MessageSquare className="w-5 h-5 text-amber-500" />
                   Chat de Soporte e Inspección
                 </h3>
-                <button 
+                <button
                   onClick={() => setShowChatModal(false)}
                   className="p-1.5 hover:bg-slate-900 rounded-lg text-slate-500 transition-colors cursor-pointer"
                 >
@@ -1106,7 +1097,7 @@ export const SidebarLayout = () => {
               </div>
 
               <div className="flex-1 flex min-h-0 divide-x divide-slate-850 mt-4">
-                
+
                 {/* Panel Izquierdo: Lista de Contactos */}
                 <div className="w-1/3 pr-4 flex flex-col min-h-0 overflow-y-auto">
                   <span className="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-2">
@@ -1123,11 +1114,10 @@ export const SidebarLayout = () => {
                               setActiveContactId(contact.id);
                               markMessagesAsRead(contact.id);
                             }}
-                            className={`w-full p-2.5 rounded-xl border text-left transition-all flex flex-col gap-1.5 cursor-pointer ${
-                              isSelected
-                                ? 'bg-amber-500/10 border-amber-500/30 text-amber-400 font-bold'
-                                : 'bg-slate-900/40 border-slate-850 hover:bg-slate-900/80 text-slate-300'
-                            }`}
+                            className={`w-full p-2.5 rounded-xl border text-left transition-all flex flex-col gap-1.5 cursor-pointer ${isSelected
+                              ? 'bg-amber-500/10 border-amber-500/30 text-amber-400 font-bold'
+                              : 'bg-slate-900/40 border-slate-850 hover:bg-slate-900/80 text-slate-300'
+                              }`}
                           >
                             <div className="flex justify-between items-center w-full gap-2">
                               <div className="truncate text-xs font-mono flex-1">
@@ -1185,11 +1175,10 @@ export const SidebarLayout = () => {
                             const isMe = msg.senderId === user?.id;
                             return (
                               <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                                <div className={`px-3.5 py-2 text-xs rounded-2xl max-w-[80%] ${
-                                  isMe 
-                                    ? 'bg-amber-500 text-slate-950 font-semibold rounded-tr-none shadow-md shadow-amber-500/5' 
-                                    : 'bg-slate-900 border border-slate-800 text-slate-100 rounded-tl-none'
-                                }`}>
+                                <div className={`px-3.5 py-2 text-xs rounded-2xl max-w-[80%] ${isMe
+                                  ? 'bg-amber-500 text-slate-950 font-semibold rounded-tr-none shadow-md shadow-amber-500/5'
+                                  : 'bg-slate-900 border border-slate-800 text-slate-100 rounded-tl-none'
+                                  }`}>
                                   <p className="leading-relaxed whitespace-pre-wrap select-text">{msg.text}</p>
                                 </div>
                                 <span className="text-[8px] text-slate-555 font-mono mt-1 px-1">
