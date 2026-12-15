@@ -9,8 +9,11 @@ import { eliminarImagenEnR2Cliente } from '../utils/syncService';
 // Carga de fotografías reactivada (Modo Online directo hacia Cloudflare R2)
 export const PHOTO_UPLOAD_PAUSED = false;
 
+// Registro en memoria de URLs 404/fallidas en R2 para no reintentarlas en bucle en re-renders
+export const failedImageUrls = new Set();
+
 // Renderizado seguro de imágenes con soporte para File / Blob / Data URL / URL remota
-export const SafePreviewImage = ({ blob, src, alt, className, onError }) => {
+export const SafePreviewImage = ({ blob, src, alt, className, onError, fallback = undefined }) => {
   const [objectUrl, setObjectUrl] = useState(null);
   const [imgError, setImgError] = useState(false);
 
@@ -38,10 +41,22 @@ export const SafePreviewImage = ({ blob, src, alt, className, onError }) => {
     }
   }, [blob, src]);
 
-  const rawSrc = objectUrl || (typeof src === 'string' ? src : null);
-  const finalSrc = getCleanImageUrl(rawSrc, API_BASE_URL);
+  const rawSrc = objectUrl || (typeof src === 'string' && src.trim() ? src.trim() : null);
+  const finalSrc = rawSrc ? getCleanImageUrl(rawSrc, API_BASE_URL) : null;
 
-  if (!finalSrc || imgError) return null;
+  if (!finalSrc || !String(finalSrc).trim()) return null;
+
+  if (imgError || failedImageUrls.has(finalSrc)) {
+    if (fallback !== undefined) return fallback;
+    return (
+      <div className="w-full min-h-[120px] flex flex-col items-center justify-center gap-1.5 p-4 text-center bg-slate-950/70 text-slate-400">
+        <ImageIcon className="w-6 h-6 text-slate-500" />
+        <span className="text-[11px] font-medium text-slate-400">
+          Imagen no disponible en nube — puedes subir una nueva
+        </span>
+      </div>
+    );
+  }
 
   return (
     <img
@@ -49,6 +64,7 @@ export const SafePreviewImage = ({ blob, src, alt, className, onError }) => {
       alt={alt || "Evidencia fotográfica"}
       className={className}
       onError={(e) => {
+        if (finalSrc) failedImageUrls.add(finalSrc);
         setImgError(true);
         onError?.(e);
       }}

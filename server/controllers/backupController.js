@@ -1,9 +1,9 @@
 import bcrypt from 'bcryptjs';
 import prisma from '../db.js';
-import { 
-  exportarBackupStream, 
-  guardarBackupLocalEnDisco, 
-  generarSnapshotMemoria, 
+import {
+  exportarBackupStream,
+  guardarBackupLocalEnDisco,
+  generarSnapshotMemoria,
   recopilarDatosCompletos,
   obtenerResumenTodasEmpresas,
   obtenerEstadoRespaldoEmpresa,
@@ -106,10 +106,10 @@ export async function ejecutarPipelineBackup({ origen = 'MANUAL', usuario = null
   // Iniciar ejecución protegida
   backupLockPromise = (async () => {
     try {
-      const timestampVE = new Date().toLocaleString('es-VE', { 
+      const timestampVE = new Date().toLocaleString('es-VE', {
         timeZone: 'America/Caracas',
-        dateStyle: 'short', 
-        timeStyle: 'short' 
+        dateStyle: 'short',
+        timeStyle: 'short'
       });
 
       // 1. Generar Snapshot 100% en memoria
@@ -124,12 +124,12 @@ export async function ejecutarPipelineBackup({ origen = 'MANUAL', usuario = null
         enviarBackupTelegram(buffer, filename, metadata)
       ]);
 
-      const r2Result = r2Settled.status === 'fulfilled' 
-        ? r2Settled.value 
+      const r2Result = r2Settled.status === 'fulfilled'
+        ? r2Settled.value
         : { subido: false, error: r2Settled.reason?.message || 'Error desconocido en R2' };
 
-      const telegramResult = telegramSettled.status === 'fulfilled' 
-        ? telegramSettled.value 
+      const telegramResult = telegramSettled.status === 'fulfilled'
+        ? telegramSettled.value
         : { enviado: false, error: telegramSettled.reason?.message || 'Error desconocido en Telegram' };
 
       // 3. Intento de respaldo local condicional en disco (fail-safe asíncrono)

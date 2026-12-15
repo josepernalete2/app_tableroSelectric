@@ -6,33 +6,43 @@ import { applyTheme, getStoredTheme } from './utils/theme'
 
 applyTheme(getStoredTheme())
 
-// Registro del Service Worker para PWA y Notificaciones Push
+// Registro del Service Worker solo en producción; en desarrollo local desregistrar SW antiguos
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  const registerServiceWorker = () => {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' }).then((reg) => {
-      console.log('✅ [PWA] Service Worker registrado exitosamente con ámbito:', reg.scope);
-      // Forzar chequeo de actualización al cargar
-      reg.update().catch(() => {});
-      
-      reg.onupdatefound = () => {
-        const installingWorker = reg.installing;
-        if (installingWorker) {
-          installingWorker.onstatechange = () => {
-            if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
-              console.log('🔄 [PWA] Nueva versión disponible en cache.');
-            }
-          };
-        }
-      };
-    }).catch((err) => {
-      console.warn('⚠️ [PWA] No se pudo registrar el Service Worker:', err);
-    });
-  };
+  if (import.meta.env.DEV) {
+    navigator.serviceWorker.getRegistrations().then((regs) => {
+      regs.forEach((r) => r.unregister().catch(() => {}));
+    }).catch(() => {});
+    if ('caches' in window) {
+      caches.keys().then((keys) => {
+        keys.forEach((k) => caches.delete(k).catch(() => {}));
+      }).catch(() => {});
+    }
+  } else if (import.meta.env.PROD) {
+    const registerServiceWorker = () => {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).then((reg) => {
+        console.log('✅ [PWA] Service Worker registrado exitosamente con ámbito:', reg.scope);
+        reg.update().catch(() => {});
 
-  if (document.readyState === 'complete') {
-    registerServiceWorker();
-  } else {
-    window.addEventListener('load', registerServiceWorker);
+        reg.onupdatefound = () => {
+          const installingWorker = reg.installing;
+          if (installingWorker) {
+            installingWorker.onstatechange = () => {
+              if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                console.log('🔄 [PWA] Nueva versión disponible en cache.');
+              }
+            };
+          }
+        };
+      }).catch((err) => {
+        console.warn('⚠️ [PWA] No se pudo registrar el Service Worker:', err);
+      });
+    };
+
+    if (document.readyState === 'complete') {
+      registerServiceWorker();
+    } else {
+      window.addEventListener('load', registerServiceWorker);
+    }
   }
 
   // Capturar evento beforeinstallprompt para soporte en tablets Android y Chrome

@@ -32,6 +32,7 @@ import {
 import { calcularPotenciaEstimadaTablero } from './potenciaTablero';
 import { esTransformadorDePotencia } from './calculoTransformador';
 import { calcularCensoCarga } from './calculoCensoCarga';
+import { calcularResumenInspeccion, normalizeInspeccionTipo, getInspeccionConfig } from './inspeccionesConfig';
 import { getCleanImageUrl } from './imageUtils';
 import { API_BASE_URL } from './api';
 
@@ -64,7 +65,8 @@ export const FORMAL_TYPE_LABELS = {
   BANCO_CONDENSADOR: 'Banco de Condensadores',
   VARIADOR_FRECUENCIA: 'Variador de Frecuencia (VFD)',
   CCM: 'Centro de Control de Motores (CCM)',
-  SUBESTACION: 'Subestación Eléctrica',
+  SUBESTACION: 'Inspección Ambiental / Física',
+  AMBIENTAL_FISICA: 'Inspección Ambiental / Física',
   PUESTA_TIERRA: 'Sistema de Puesta a Tierra',
   SISTEMA_ATERRAMIENTO: 'Sistema de Puesta a Tierra',
   TERMOGRAFICA: 'Inspección Termográfica',
@@ -1020,27 +1022,147 @@ function appendPhotoBlock(children, photoObj, name, figCounterRef, maxH = 200) {
   figCounterRef.value += 1;
 }
 
-const MAJOR_PAGE_TYPES = new Set(['TABLERO', 'TRANSFORMADOR', 'GENERADOR', 'TRANSFER', 'CCM', 'BANCO_CONDENSADOR', 'VARIADOR_FRECUENCIA']);
+const MAJOR_PAGE_TYPES = new Set([
+  'TABLERO',
+  'TRANSFORMADOR',
+  'GENERADOR',
+  'TRANSFER',
+  'CCM',
+  'BANCO_CONDENSADOR',
+  'VARIADOR_FRECUENCIA',
+  'AMBIENTAL_FISICA',
+  'TERMOGRAFICA',
+  'SISTEMA_ATERRAMIENTO',
+  'TANQUE_COMBUSTIBLE',
+  'SUBESTACION'
+]);
 
-function buildPlanillaAnexoItem(children, item, idx, todosElementosJerarquia, photoObj, figCounterRef, motorPhotoObj = null) {
+const INSPECCION_ESPECIAL_TYPES = new Set([
+  'AMBIENTAL_FISICA',
+  'TERMOGRAFICA',
+  'SISTEMA_ATERRAMIENTO',
+  'TANQUE_COMBUSTIBLE',
+  'SUBESTACION'
+]);
+
+function buildPlanillaAnexoItem(children, item, idx, todosElementosJerarquia, photoObj, figCounterRef, secondaryPhotoObj = null) {
   const dt = flattenDatosTecnicos(item?.datosTecnicos);
-  const tipo = String(item?.tipoElemento || 'OTRO').toUpperCase();
+  const rawTipo = String(item?.tipoElemento || 'OTRO').toUpperCase();
+  const isInspeccionEspecial = INSPECCION_ESPECIAL_TYPES.has(rawTipo);
+  const tipo = isInspeccionEspecial ? normalizeInspeccionTipo(rawTipo, item) : rawTipo;
   const code = getElementCode(item, tipo);
   const name = cleanElementName(item?.nombre, item?.id, item?.codigo);
-  const tipoLabel = getFormalTypeLabel(tipo);
+  const tipoLabel = isInspeccionEspecial ? getInspeccionConfig(tipo, item).titulo : getFormalTypeLabel(tipo);
   const ubic = cleanTechnicalText(resolveElementUbicacionDisplay(item));
   const parent = cleanTechnicalText(resolveElementParentDisplay(item, todosElementosJerarquia));
   const alimenta = cleanTechnicalText(
     resolveElementAlimentaADisplay(item, todosElementosJerarquia)?.text || item?.alimentaA || dt?.alimentaA || dt?.cargasAlimentadas
   );
-  const obsRaw = item?.observacionesGenerales || item?.observaciones || dt?.observacionTransferencia || dt?.observacionesGenerales || dt?.observaciones;
+  const obsRaw = item?.edificioControl?.observacionesGenerales || item?.observacionesGenerales || item?.observaciones || dt?.observacionTransferencia || dt?.observacionesGenerales || dt?.observaciones;
   const obs = isEmptyObservation(obsRaw) ? '—' : cleanTechnicalText(obsRaw, '—');
 
-  const isMajor = MAJOR_PAGE_TYPES.has(tipo);
+  const isMajor = MAJOR_PAGE_TYPES.has(tipo) || MAJOR_PAGE_TYPES.has(rawTipo);
   const isCompactProtected = !isMajor;
 
   // Encabezado único sobrio + 1 sola fila fina de metadatos
   children.push(makeHeading2(`A.${idx + 1} ${name} — ${tipoLabel}`, { pageBreakBefore: isMajor && idx > 0 }));
+
+  if (isInspeccionEspecial) {
+    const res = calcularResumenInspeccion(item);
+    // Metadatos limpios SIN tensión, SIN alimentado por, SIN voltajes/corrientes
+    children.push(
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          new TableRow({
+            cantSplit: true,
+            children: [
+              makeCell(`Ref. Interna: ${code}`, { bold: true, bg: COLORS.BG_ICE, color: COLORS.PRIMARY, size: 15, margins: COMPACT_MARGIN, keepNext: true, widthPct: 20 }),
+              makeCell(`Ubicación: ${ubic}`, { bg: COLORS.BG_ICE, size: 15, margins: COMPACT_MARGIN, keepNext: true, widthPct: 32 }),
+              makeCell(`Fecha: ${cleanVal(item?.fecha)}`, { bg: COLORS.BG_ICE, size: 15, margins: COMPACT_MARGIN, keepNext: true, widthPct: 22 }),
+              makeCell(`Inspector: ${cleanVal(item?.inspector)}`, { bg: COLORS.BG_ICE, size: 15, margins: COMPACT_MARGIN, keepNext: true, widthPct: 26 })
+            ]
+          })
+        ]
+      })
+    );
+    children.push(new Paragraph({ spacing: { before: 40, after: 40 } }));
+
+    // Parámetros técnicos específicos por tipo de inspección
+    if (tipo === 'TERMOGRAFICA') {
+      const eq = item.equiposPrincipales || {};
+      const tPairs = filterNonEmptyPairs(
+        [
+          ['Equipo / Punto Evaluado', eq.equipoEvaluado || '—'],
+          ['Cámara IR / Emisividad', [eq.camaraModelo, eq.emisividad ? `ε=${eq.emisividad}` : ''].filter(hasRealValue).join(' • ') || '—'],
+          ['Temp. Referencia / Punto Caliente', `${cleanVal(eq.tempReferencia ?? eq.temperaturaReferencia)} °C / ${cleanVal(eq.tempPuntoCaliente ?? eq.temperaturaPuntoCaliente)} °C`],
+          ['ΔT / Severidad NETA', res.deltaT !== null ? `${res.deltaT} °C (${res.severidadNeta})` : '—']
+        ],
+        [
+          ['Condición de Carga', eq.condicionCarga],
+          ['Temp. Ambiente (°C)', (eq.tempAmbiente ?? eq.temperaturaAmbiente) ? `${eq.tempAmbiente ?? eq.temperaturaAmbiente} °C` : '']
+        ]
+      );
+      children.push(buildKeyValueBlockTable('PARÁMETROS DE CAPTURA TERMOGRÁFICA (NETA MTS)', tPairs));
+    } else if (tipo === 'SISTEMA_ATERRAMIENTO') {
+      const pt = item.puestaTierra || {};
+      const sPairs = filterNonEmptyPairs(
+        [
+          ['Resistencia Medida (Ω)', res.resistenciaNum !== null ? `${res.resistenciaNum} Ω` : '—'],
+          ['Evaluación IEEE Std 80', res.cumplimientoIeee80 || '—'],
+          ['Método de Medición', pt.metodoMedicion || '—'],
+          ['Tipo de Sistema / Unión', [pt.tipoSistemaPat, pt.tipoUnion].filter(hasRealValue).join(' • ') || '—']
+        ],
+        [
+          ['Telurómetro Utilizado', pt.telurometro],
+          ['Condición del Terreno', pt.condicionTerreno]
+        ]
+      );
+      children.push(buildKeyValueBlockTable('PARÁMETROS DE MEDICIÓN SPAT (IEEE 80 / 81)', sPairs));
+    } else if (tipo === 'TANQUE_COMBUSTIBLE') {
+      const ent = item.estadoEntorno || {};
+      const tkPairs = filterNonEmptyPairs(
+        [
+          ['Tipo de Combustible', ent.tipoCombustible || '—'],
+          ['Capacidad Total / Nivel', `${cleanVal(ent.capacidadTotalLitros)} L (${cleanVal(ent.nivelActualPorcentaje)}%)`],
+          ['Litros Actuales / Autonomía', `${res.litrosActuales !== null ? `${res.litrosActuales} L` : '—'} / ${res.autonomiaHorasCalculada !== null ? `${res.autonomiaHorasCalculada} h` : '—'}`],
+          ['Dique Contención ≥ 110%', ent.diqueContencionEstado || '—']
+        ],
+        [
+          ['Consumo Generador (L/h)', ent.consumoGeneradorLh ? `${ent.consumoGeneradorLh} L/h` : '']
+        ]
+      );
+      children.push(buildKeyValueBlockTable('PARÁMETROS DE CAPACIDAD Y AUTONOMÍA (NFPA 30)', tkPairs));
+    }
+
+    // Tabla de Checklist de Evaluación
+    const evaluatedRows = (res.entries || []).filter((e) => e.estado || e.observacion);
+    const rowsToPrint = evaluatedRows.length > 0 ? evaluatedRows : (res.entries || []);
+    if (rowsToPrint.length > 0) {
+      children.push(makeHeading3(`Checklist de Evaluación — ${name}`));
+      const chkTbl = buildDataTable(
+        ['Ítem Evaluado', 'Estado', 'Observaciones'],
+        rowsToPrint.map((e) => [e.label, e.estadoLabel, e.observacion || '—']),
+        [52, 16, 32],
+        { compact: true }
+      );
+      if (chkTbl) children.push(chkTbl);
+    }
+
+    if (obs !== '—') {
+      children.push(buildKeyValueBlockTable('OBSERVACIONES GENERALES Y CONCLUSIÓN', [['Conclusión / Notas', obs]]));
+    }
+
+    if (tipo === 'TERMOGRAFICA') {
+      appendPhotoBlock(children, photoObj, `Imagen Termográfica (IR) — ${name}`, figCounterRef, 190);
+      if (secondaryPhotoObj) {
+        appendPhotoBlock(children, secondaryPhotoObj, `Fotografía Visual — ${name}`, figCounterRef, 190);
+      }
+    } else {
+      appendPhotoBlock(children, photoObj, name, figCounterRef, 190);
+    }
+    return;
+  }
   children.push(
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
@@ -1450,8 +1572,8 @@ function buildPlanillaAnexoItem(children, item, idx, todosElementosJerarquia, ph
     children.push(buildKeyValueBlockTable('BLOQUE 3 — MOTOR ELÉCTRICO ALIMENTADO POR EL VARIADOR', motorPairs));
 
     appendPhotoBlock(children, photoObj, `Variador de Frecuencia ${name}`, figCounterRef, 190);
-    if (motorPhotoObj) {
-      appendPhotoBlock(children, motorPhotoObj, `Motor Alimentado — ${motor.nombre || name}`, figCounterRef, 190);
+    if (secondaryPhotoObj) {
+      appendPhotoBlock(children, secondaryPhotoObj, `Motor Alimentado — ${motor.nombre || name}`, figCounterRef, 190);
     }
     return;
   }
@@ -1644,7 +1766,12 @@ export async function exportarInformeADocx({
         }
         if (item?.tipoElemento === 'VARIADOR_FRECUENCIA' && dt?.motor?.foto) {
           const motorImg = await fetchImageWithDimensions(dt.motor.foto);
-          if (motorImg) photoMap.set(`${item.id}__motor`, motorImg);
+          if (motorImg) photoMap.set(`${item.id}__sec`, motorImg);
+        }
+        const rawFotoSec = item?.fotoSecundaria || item?.estadoEntorno?.__fotoSecundaria || null;
+        if (rawFotoSec) {
+          const secImg = await fetchImageWithDimensions(rawFotoSec);
+          if (secImg) photoMap.set(`${item.id}__sec`, secImg);
         }
       } catch {
         // Silencioso
@@ -2197,9 +2324,25 @@ export async function exportarInformeADocx({
   );
 
   pushInventoryBlock(
-    'Inspecciones Técnicas y Equipos Auxiliares',
+    'Inspecciones Técnicas Especializadas',
+    ['ID', 'Nombre', 'Tipo de Inspección', 'Ubicación', 'Resultado / Resumen Técnico'],
+    sSubest.map((sub) => {
+      const res = calcularResumenInspeccion(sub);
+      return [
+        getElementCode(sub, res.tipo),
+        cleanElementName(sub.nombre, sub.id, sub.codigo),
+        res.badge,
+        cleanTechnicalText(resolveElementUbicacionDisplay(sub)),
+        res.resumen
+      ];
+    }),
+    [11, 22, 18, 19, 30]
+  );
+
+  pushInventoryBlock(
+    'Equipos Auxiliares',
     ['ID', 'Nombre', 'Tipo Formal', 'Ubicación'],
-    [...sSubest, ...sOtros].map((el) => [
+    sOtros.map((el) => [
       getElementCode(el, el.tipoElemento || 'OTRO'),
       cleanElementName(el.nombre, el.id, el.codigo),
       getFormalTypeLabel(el.tipoElemento),
@@ -2516,8 +2659,8 @@ export async function exportarInformeADocx({
     const figCounterRef = { value: 1 };
     orderedEquipments.forEach((item, idx) => {
       const photoObj = photoMap.get(String(item.id)) || null;
-      const motorPhotoObj = photoMap.get(`${item.id}__motor`) || null;
-      buildPlanillaAnexoItem(closingChildren, item, idx, todosElementosJerarquia, photoObj, figCounterRef, motorPhotoObj);
+      const secondaryPhotoObj = photoMap.get(`${item.id}__sec`) || null;
+      buildPlanillaAnexoItem(closingChildren, item, idx, todosElementosJerarquia, photoObj, figCounterRef, secondaryPhotoObj);
     });
   }
 

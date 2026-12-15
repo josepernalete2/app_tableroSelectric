@@ -628,6 +628,14 @@ export const procesarSincronizacionBatch = async (req, res, next) => {
         } else {
           delete rawData.foto;
         }
+        if (modelName === 'subestacion') {
+          rawData.estadoEntorno = {
+            ...(rawData.estadoEntorno || {}),
+            ...(rawData.tipoElemento ? { __tipoElemento: rawData.tipoElemento } : {}),
+            ...(rawData.codigo ? { __codigo: rawData.codigo } : {}),
+            ...(rawData.fotoSecundaria !== undefined ? { __fotoSecundaria: rawData.fotoSecundaria } : {})
+          };
+        }
         delete rawData.fotoUrl;
         delete rawData.imagen;
         delete rawData.deletePhoto;
@@ -974,11 +982,17 @@ export const pullData = async (req, res) => {
 
         const formattedSubs = (proyecto.subestaciones || []).map(sub => {
           const resolvedSubFoto = sub.estadoEntorno?.__foto || sub.foto || elemFotoMap.get(String(sub.id)) || null;
+          const resolvedSubFotoSec = sub.estadoEntorno?.__fotoSecundaria || null;
+          const resolvedSubTipo = sub.estadoEntorno?.__tipoElemento || 'AMBIENTAL_FISICA';
+          const resolvedSubCodigo = sub.estadoEntorno?.__codigo || sub.codigo || null;
           const resolvedSubPendiente = Boolean(sub.estadoEntorno?.__pendiente || elemPendienteMap.get(String(sub.id)));
           return {
             ...sub,
+            tipoElemento: resolvedSubTipo,
+            ...(resolvedSubCodigo ? { codigo: resolvedSubCodigo } : {}),
             foto: resolvedSubFoto,
             fotoUrl: resolvedSubFoto,
+            fotoSecundaria: resolvedSubFotoSec,
             pendiente: resolvedSubPendiente
           };
         });
@@ -1310,8 +1324,8 @@ export const sincronizarElementoMultipart = async (req, res) => {
     if (existingElement) {
       const existingDt =
         existingElement.datosTecnicos &&
-        typeof existingElement.datosTecnicos === 'object' &&
-        !Array.isArray(existingElement.datosTecnicos)
+          typeof existingElement.datosTecnicos === 'object' &&
+          !Array.isArray(existingElement.datosTecnicos)
           ? existingElement.datosTecnicos
           : {};
       const mergedDt = { ...existingDt, ...parsedDatosTecnicos };
@@ -1496,8 +1510,8 @@ export const generarBackupLocal = async (req, res) => {
   } catch (error) {
     console.error('❌ Error en generarBackupLocal (versión simplificada):', error);
     // Intentar error más específico
-    return res.status(500).json({ 
-      ok: false, 
+    return res.status(500).json({
+      ok: false,
       error: error.message || 'Error desconocido en backup',
       codigoError: error.code || 'PRISMA_TIMEOUT'
     });
@@ -1509,12 +1523,12 @@ const contarRegistros = (data) => {
   if (data.empresas) {
     data.empresas.forEach(emp => {
       count += emp.proyectos?.reduce((sum, proj) => {
-        return sum + (proj.tableros?.length || 0) + 
-                 (proj.elementosUnifilares?.length || 0) + 
-                 (proj.puntosMedicion?.length || 0) + 
-                 (proj.ccmList?.length || 0) + 
-                 (proj.alimentadores?.length || 0) + 
-                 (proj.ccmList?.length || 0);
+        return sum + (proj.tableros?.length || 0) +
+          (proj.elementosUnifilares?.length || 0) +
+          (proj.puntosMedicion?.length || 0) +
+          (proj.ccmList?.length || 0) +
+          (proj.alimentadores?.length || 0) +
+          (proj.ccmList?.length || 0);
       }, 0) || 0;
     });
   }

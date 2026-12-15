@@ -1,6 +1,13 @@
 // Service Worker para TableroSelectric PWA
 // Versión: celectrik-v3 - Bypass estricto de /api/ y WebSockets
-const CACHE_NAME = 'celectrik-v3';
+const CACHE_NAME = 'celectrik-v4';
+
+const STATIC_CACHE_RE = /\.(?:js|css|png|svg|woff2|ico|webp)$/i;
+const CACHEABLE_EXACT_PATHS = new Set(['/', '/index.html', '/manifest.json']);
+
+function isCacheableStaticPath(pathname) {
+  return CACHEABLE_EXACT_PATHS.has(pathname) || STATIC_CACHE_RE.test(pathname);
+}
 
 // Inyección de manifiesto de precache de Workbox (VitePWA injectManifest)
 const wbManifest = self.__WB_MANIFEST || [];
@@ -60,10 +67,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  const shouldCache = isCacheableStaticPath(url.pathname);
+
   event.respondWith(
     fetch(event.request)
       .then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+        if (shouldCache && networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
           const responseToCache = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(event.request, responseToCache);
@@ -71,7 +80,7 @@ self.addEventListener('fetch', (event) => {
         }
         return networkResponse;
       })
-      .catch(() => {
+      .catch((err) => {
         return caches.match(event.request).then((cachedResponse) => {
           if (cachedResponse) return cachedResponse;
           if (event.request.mode === 'navigate') {
@@ -79,7 +88,10 @@ self.addEventListener('fetch', (event) => {
               return indexResp || caches.match('/') || new Response('Offline', { status: 503, statusText: 'Offline' });
             });
           }
-          return new Response('Offline', { status: 503, statusText: 'Offline' });
+          if (self.navigator && self.navigator.onLine === false) {
+            return new Response('Offline', { status: 503, statusText: 'Offline' });
+          }
+          throw err;
         });
       })
   );

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useParams, useNavigate } from 'react-router-dom';
 import useStore, { formatElementTitleWithId, cleanElementName, getElementCode } from './store/useStore';
 
@@ -34,55 +34,95 @@ const ProtectedRoute = ({ children }) => {
 const TableroWrapper = () => {
   const { companyId, tableroId } = useParams();
   const navigate = useNavigate();
-  const { companies, updateTablero, updateSubestacion, updatePuntoMedicion, updateCcm, updateElementoUnifilar } = useStore();
+  const {
+    companies,
+    hasHydrated,
+    isPullingInitialData,
+    token,
+    pullInitialData,
+    subestacionesLocales,
+    elementosLocales,
+    puntosMedicionLocales,
+    ccmLocales,
+    updateTablero,
+    updateSubestacion,
+    updatePuntoMedicion,
+    updateCcm,
+    updateElementoUnifilar
+  } = useStore();
   const user = useStore((state) => state.user);
   const logout = useStore((state) => state.logout);
+  const didRetryPullRef = useRef(false);
 
-  let company = companies.find((c) => c.id === companyId);
+  const targetIdStr = String(tableroId || '');
+  let company = companies.find((c) => String(c.id) === String(companyId));
 
-  // Buscar en elementos unifilares, subestaciones, puntos de medición o CCM
+  // Buscar en elementos unifilares, subestaciones, inspecciones especializadas, puntos de medición o CCM
   let element = null;
   let subestacion = null;
   let puntoMedicion = null;
   let ccmItem = null;
   let targetProyecto = null;
 
+  const searchInProject = (p) => {
+    const elList = p.elementosUnifilares || p.tableros || [];
+    const el = elList.find((e) => String(e.id) === targetIdStr);
+    if (el) {
+      element = el;
+      targetProyecto = p;
+      return true;
+    }
+    const subList = p.inspeccionesSubestacion || p.subestaciones || [];
+    const s = subList.find((sub) => String(sub.id) === targetIdStr);
+    if (s) {
+      subestacion = s;
+      targetProyecto = p;
+      return true;
+    }
+    const termo = (p.inspeccionesTermograficas || []).find((item) => String(item.id) === targetIdStr);
+    if (termo) {
+      subestacion = { ...termo, tipoElemento: termo.tipoElemento || 'TERMOGRAFICA' };
+      targetProyecto = p;
+      return true;
+    }
+    const spat = (p.inspeccionesAterramiento || []).find((item) => String(item.id) === targetIdStr);
+    if (spat) {
+      subestacion = { ...spat, tipoElemento: spat.tipoElemento || 'SISTEMA_ATERRAMIENTO' };
+      targetProyecto = p;
+      return true;
+    }
+    const tk = (p.inspeccionesTanquesCombustible || []).find((item) => String(item.id) === targetIdStr);
+    if (tk) {
+      subestacion = { ...tk, tipoElemento: tk.tipoElemento || 'TANQUE_COMBUSTIBLE' };
+      targetProyecto = p;
+      return true;
+    }
+    const pmList = p.puntosMedicion || [];
+    const pm = pmList.find((item) => String(item.id) === targetIdStr);
+    if (pm) {
+      puntoMedicion = pm;
+      targetProyecto = p;
+      return true;
+    }
+    const ccmList = p.ccmList || [];
+    const ccm = ccmList.find((item) => String(item.id) === targetIdStr);
+    if (ccm) {
+      ccmItem = ccm;
+      targetProyecto = p;
+      return true;
+    }
+    return false;
+  };
+
   // 1. Buscar en la empresa especificada por URL
   if (company) {
     const compElList = company.elementosUnifilares || [];
-    const compEl = compElList.find((e) => e.id === tableroId);
+    const compEl = compElList.find((e) => String(e.id) === targetIdStr);
     if (compEl) {
       element = compEl;
     } else if (company.proyectos) {
       for (const p of company.proyectos) {
-        const elList = p.elementosUnifilares || p.tableros || [];
-        const el = elList.find((e) => e.id === tableroId);
-        if (el) {
-          element = el;
-          targetProyecto = p;
-          break;
-        }
-        const subList = p.inspeccionesSubestacion || p.subestaciones || [];
-        const s = subList.find((sub) => sub.id === tableroId);
-        if (s) {
-          subestacion = s;
-          targetProyecto = p;
-          break;
-        }
-        const pmList = p.puntosMedicion || [];
-        const pm = pmList.find((item) => item.id === tableroId);
-        if (pm) {
-          puntoMedicion = pm;
-          targetProyecto = p;
-          break;
-        }
-        const ccmList = p.ccmList || [];
-        const ccm = ccmList.find((item) => item.id === tableroId);
-        if (ccm) {
-          ccmItem = ccm;
-          targetProyecto = p;
-          break;
-        }
+        if (searchInProject(p)) break;
       }
     }
   }
@@ -92,35 +132,7 @@ const TableroWrapper = () => {
     for (const c of companies) {
       if (c.proyectos) {
         for (const p of c.proyectos) {
-          const elList = p.elementosUnifilares || p.tableros || [];
-          const el = elList.find((e) => e.id === tableroId);
-          if (el) {
-            element = el;
-            targetProyecto = p;
-            company = c;
-            break;
-          }
-          const subList = p.inspeccionesSubestacion || p.subestaciones || [];
-          const s = subList.find((sub) => sub.id === tableroId);
-          if (s) {
-            subestacion = s;
-            targetProyecto = p;
-            company = c;
-            break;
-          }
-          const pmList = p.puntosMedicion || [];
-          const pm = pmList.find((item) => item.id === tableroId);
-          if (pm) {
-            puntoMedicion = pm;
-            targetProyecto = p;
-            company = c;
-            break;
-          }
-          const ccmList = p.ccmList || [];
-          const ccm = ccmList.find((item) => item.id === tableroId);
-          if (ccm) {
-            ccmItem = ccm;
-            targetProyecto = p;
+          if (searchInProject(p)) {
             company = c;
             break;
           }
@@ -132,18 +144,44 @@ const TableroWrapper = () => {
 
   // 3. Fallback a arreglos de estado local si el elemento fue recién creado
   if (!element && !subestacion && !puntoMedicion && !ccmItem) {
-    const puntosLocales = useStore.getState().puntosMedicionLocales || [];
-    const pmLocal = puntosLocales.find((item) => item.id === tableroId);
+    const subLocal = (subestacionesLocales || []).find((item) => String(item.id) === targetIdStr);
+    if (subLocal) {
+      subestacion = subLocal;
+    }
+
+    const elLocal = !subestacion ? (elementosLocales || []).find((item) => String(item.id) === targetIdStr) : null;
+    if (elLocal) {
+      element = elLocal;
+    }
+
+    const pmLocal = (puntosMedicionLocales || []).find((item) => String(item.id) === targetIdStr);
     if (pmLocal) {
       puntoMedicion = pmLocal;
     }
 
-    const ccmLocales = useStore.getState().ccmLocales || [];
-    const ccmLocal = ccmLocales.find((item) => item.id === tableroId);
+    const ccmLocal = (ccmLocales || []).find((item) => String(item.id) === targetIdStr);
     if (ccmLocal) {
       ccmItem = ccmLocal;
     }
   }
+
+  const foundAny = Boolean(element || subestacion || puntoMedicion || ccmItem);
+
+  useEffect(() => {
+    if (
+      hasHydrated &&
+      !isPullingInitialData &&
+      !foundAny &&
+      !didRetryPullRef.current &&
+      token &&
+      token !== 'mock-offline-token' &&
+      typeof navigator !== 'undefined' &&
+      navigator.onLine
+    ) {
+      didRetryPullRef.current = true;
+      pullInitialData?.({ force: true });
+    }
+  }, [hasHydrated, isPullingInitialData, foundAny, token, pullInitialData]);
 
   // 3.5. Si el elemento encontrado en elementosUnifilares es un CCM o un Punto de Suministro/Medición, enrutarlo a su componente especializado
   const isUnifilarCcm = Boolean(element && (element.tipoElemento === 'CCM' || element.tipo === 'CCM'));
@@ -177,11 +215,20 @@ const TableroWrapper = () => {
     ? `/empresa/${companyId}/proyecto/${targetProyecto.id}`
     : `/empresa/${companyId}`;
 
-  if (!element && !subestacion && !puntoMedicion && !ccmItem) {
+  if (!hasHydrated || (!foundAny && isPullingInitialData)) {
+    return (
+      <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col items-center justify-center p-6 text-center space-y-3 font-sans">
+        <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
+        <p className="text-sm font-semibold text-slate-300">Cargando elemento...</p>
+      </div>
+    );
+  }
+
+  if (!foundAny) {
     return (
       <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col items-center justify-center p-6 text-center space-y-4 font-sans">
         <h2 className="text-lg font-bold">Elemento o Empresa no encontrado</h2>
-        <button onClick={() => navigate('/')} className="px-4 py-2 bg-slate-800 rounded-lg text-xs">
+        <button onClick={() => navigate('/')} className="px-4 py-2 bg-slate-800 rounded-lg text-xs cursor-pointer">
           Volver al Dashboard
         </button>
       </div>
@@ -209,14 +256,14 @@ const TableroWrapper = () => {
             </button>
             <div>
               <span className="text-[10px] text-amber-500 font-bold uppercase tracking-wider">
-                Subestación en: {company.nombre}
+                Inspección en: {company?.nombre || 'Proyecto'}
               </span>
               <div className="flex items-center gap-2.5">
                 <h1 className="text-base font-bold text-slate-100 animate-fade-in">
                   {cleanElementName(subestacion.nombre, subestacion.id, subestacion.codigo)}
                 </h1>
                 <span className="font-mono font-black text-amber-400 bg-slate-900 border border-amber-500/30 px-2.5 py-0.5 rounded-lg text-xs shadow-sm">
-                  {subestacion.codigo || getElementCode(subestacion, 'SUBESTACION')}
+                  {subestacion.codigo || getElementCode(subestacion, subestacion.tipoElemento || 'AMBIENTAL_FISICA')}
                 </span>
               </div>
             </div>

@@ -56,6 +56,14 @@ export const crearInspeccionSubestacion = async (req, res, next) => {
       });
     }
 
+    const enrichedEntorno = {
+      ...(estadoEntorno && typeof estadoEntorno === 'object' ? estadoEntorno : {}),
+      ...(req.body.tipoElemento ? { __tipoElemento: req.body.tipoElemento } : {}),
+      ...(req.body.codigo ? { __codigo: req.body.codigo } : {}),
+      ...(req.body.foto !== undefined ? { __foto: req.body.foto } : {}),
+      ...(req.body.fotoSecundaria !== undefined ? { __fotoSecundaria: req.body.fotoSecundaria } : {})
+    };
+
     const payloadData = {
       nombre,
       ubicacion: ubicacion || '',
@@ -63,7 +71,7 @@ export const crearInspeccionSubestacion = async (req, res, next) => {
       hora: hora || '',
       inspector: inspector || '',
       nivelTension: nivelTension || '',
-      estadoEntorno: estadoEntorno || {},
+      estadoEntorno: enrichedEntorno,
       obrasCiviles: obrasCiviles || {},
       equiposPrincipales: equiposPrincipales || {},
       puestaTierra: puestaTierra || {},

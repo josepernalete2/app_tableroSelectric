@@ -159,7 +159,7 @@ export const getElementCode = (item, defaultType = 'TABLERO') => {
 export const cleanElementName = (nombre, id, codigo) => {
   if (!nombre) return codigo || (typeof id === 'string' ? getElementCode(id) : '') || '';
   let cleanName = nombre.trim();
-  
+
   // Limpiar cualquier UUID o hash largo embebido en el nombre
   cleanName = cleanName.replace(/\s*\((?:ID:\s*)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\)/gi, '').trim();
   cleanName = cleanName.replace(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*[-:]\s*/gi, '').trim();
@@ -752,8 +752,8 @@ const rebuildParentDownstreamFields = (parentEl, nextIds, childLabelOverrideMap,
   const rawPrevText = !isPlaceholderHierarchyValue(parentEl.alimentaA)
     ? String(parentEl.alimentaA)
     : (!isPlaceholderHierarchyValue(dt.alimentaA)
-        ? String(dt.alimentaA)
-        : (transferFlag && !isPlaceholderHierarchyValue(dt.salidaCargaNombre) ? String(dt.salidaCargaNombre) : ''));
+      ? String(dt.alimentaA)
+      : (transferFlag && !isPlaceholderHierarchyValue(dt.salidaCargaNombre) ? String(dt.salidaCargaNombre) : ''));
 
   const allKnownLabelsSet = new Set();
   if (allElementsMap) {
@@ -987,7 +987,7 @@ const applyRenamePropagationToPeer = (peerEl, targetId, prevLabel, nextLabel, ta
   if (!isTableroElement(currentEl) && prevLabel) {
     const dt = parseDatosTecnicosSafe(currentEl.datosTecnicos);
     const hasIds = (Array.isArray(currentEl.alimentaAIds) && currentEl.alimentaAIds.length > 0) ||
-                   (Array.isArray(dt.alimentaAIds) && dt.alimentaAIds.length > 0);
+      (Array.isArray(dt.alimentaAIds) && dt.alimentaAIds.length > 0);
     if (!hasIds && !isPlaceholderHierarchyValue(currentEl.alimentaA)) {
       const tokens = String(currentEl.alimentaA).split(/[,;\n]/).map((s) => cleanElementName(s).toUpperCase().trim());
       if (tokens.includes(prevLabel)) {
@@ -1205,8 +1205,8 @@ export const resolveElementAlimentaADisplay = (item, allProjectElements = []) =>
   const rawAlimentaText = !isPlaceholderHierarchyValue(item.alimentaA)
     ? String(item.alimentaA)
     : (!isPlaceholderHierarchyValue(dt.alimentaA)
-        ? String(dt.alimentaA)
-        : (isTransferElement(item) && !isPlaceholderHierarchyValue(dt.salidaCargaNombre) ? String(dt.salidaCargaNombre) : ''));
+      ? String(dt.alimentaA)
+      : (isTransferElement(item) && !isPlaceholderHierarchyValue(dt.salidaCargaNombre) ? String(dt.salidaCargaNombre) : ''));
 
   const manualNames = [];
   if (rawAlimentaText) {
@@ -1411,8 +1411,8 @@ export const hydrateProjectHierarchyLinks = (elements = []) => {
     const nextAlimentadoPor = isGeneratorElement(el)
       ? (el.alimentadoPor || 'FUENTE PRIMARIA INDEPENDIENTE')
       : (!isPlaceholderHierarchyValue(el.alimentadoPor) && (!nextParentId || String(el.alimentadoPor).trim().toUpperCase() === 'CORPOELEC')
-          ? el.alimentadoPor
-          : (resolvedParent || el.alimentadoPor || ''));
+        ? el.alimentadoPor
+        : (resolvedParent || el.alimentadoPor || ''));
 
     let nextAlimentaA = el.alimentaA || '';
     let nextAlimentaAIds = Array.isArray(el.alimentaAIds) ? el.alimentaAIds : (Array.isArray(dt.alimentaAIds) ? dt.alimentaAIds : []);
@@ -1494,7 +1494,7 @@ export const getNextElementId = (tipoElemento, proyectoIdOrScope, stateParam) =>
   const checkItem = (item) => {
     if (!item) return;
     const itemTipo = item.tipoElemento || (item.tipoPlantilla === 'INSPECCION_SUBESTACION' ? 'SUBESTACION' : (item.tipoPlantilla === 'PUNTO_MEDICION' ? 'PUNTO_MEDICION' : (item.tipoPlantilla === 'CCM' ? 'CCM' : null)));
-    
+
     const isSameType = itemTipo && (itemTipo === tipo || PREFIX_MAP[itemTipo] === prefix);
     const candidates = [item.codigo, item.id, item.datosTecnicos?.codigo].filter(Boolean);
     let matchedPrefix = false;
@@ -1723,7 +1723,7 @@ const upsertSyncQueueEntries = (currentQueue = [], entries = []) => {
     if (!entry || !entry.id || !entry.payload) return;
     const idx = nextQueue.findIndex(
       (q) => (q?.id === entry.id || q?.payload?.id === entry.id) &&
-             (q?.tipo === entry.tipo || (entry.tipo === 'ELEMENTO_UNIFILAR' && q?.tipo === 'TABLERO'))
+        (q?.tipo === entry.tipo || (entry.tipo === 'ELEMENTO_UNIFILAR' && q?.tipo === 'TABLERO'))
     );
     if (idx >= 0) {
       nextQueue[idx] = {
@@ -2166,6 +2166,8 @@ export const useStore = create(
       lastSyncAt: null,
       lastLocalSaveAt: 0,
       recentlySavedAt: {},
+      hasHydrated: false,
+      isPullingInitialData: false,
       isSyncing: false,
       syncProgress: null,
       socket: null,
@@ -2232,7 +2234,7 @@ export const useStore = create(
           ...conflicto
         };
         // Evitar duplicados idénticos en cola
-        const filtered = (state.conflictosCircuitos || []).filter(c => 
+        const filtered = (state.conflictosCircuitos || []).filter(c =>
           !(c.tableroId === nuevoConflicto.tableroId && JSON.stringify(c.polos) === JSON.stringify(nuevoConflicto.polos))
         );
         return {
@@ -2262,7 +2264,7 @@ export const useStore = create(
               localStorage.removeItem('usuario');
               sessionStorage.clear();
             }
-          } catch (e) {}
+          } catch (e) { }
 
           set({ user: null, token: null });
 
@@ -2354,6 +2356,7 @@ export const useStore = create(
           return { success: true, deferredForRecentSave: true };
         }
 
+        set({ isPullingInitialData: true });
         try {
           // 1. Intentar descargar datos vía /api/sync/pull
           const res = await fetch(`${API_BASE_URL}/api/sync/pull`, {
@@ -2460,6 +2463,8 @@ export const useStore = create(
         } catch {
           // Usar datos locales en caché silenciosamente sin interrumpir el renderizado
           return { success: true, cached: true, count: (get().companies || []).length };
+        } finally {
+          set({ isPullingInitialData: false });
         }
       },
 
@@ -2503,10 +2508,10 @@ export const useStore = create(
                   localStorage.setItem('user', JSON.stringify(data.user));
                   localStorage.setItem('token', data.token);
                 }
-              } catch (e) {}
+              } catch (e) { }
 
-              set({ 
-                user: data.user, 
+              set({
+                user: data.user,
                 token: data.token,
                 usersList: updatedUsers
               });
@@ -2521,9 +2526,9 @@ export const useStore = create(
 
             // Si el servidor respondió con error de credenciales explícito (401, 400, 403)
             if (res.status === 401 || res.status === 400 || res.status === 403) {
-              return { 
-                success: false, 
-                error: data.error || 'Usuario o contraseña incorrectos.' 
+              return {
+                success: false,
+                error: data.error || 'Usuario o contraseña incorrectos.'
               };
             }
 
@@ -2549,23 +2554,23 @@ export const useStore = create(
             const rawUserKey = u.username || u.email || '';
             const userKey = (typeof rawUserKey === 'string' ? rawUserKey.trim() : '').toLowerCase();
             return userKey === inputKey ||
-                   (userKey === 'admin1' && inputKey === 'admin1@selectric.com') ||
-                   (userKey === 'admin1@selectric.com' && inputKey === 'admin1');
+              (userKey === 'admin1' && inputKey === 'admin1@selectric.com') ||
+              (userKey === 'admin1@selectric.com' && inputKey === 'admin1');
           });
 
           if (found) {
-            set({ 
-              user: { id: found.id, username: found.username, role: found.role, companyId: found.companyId }, 
-              token: 'mock-offline-token' 
+            set({
+              user: { id: found.id, username: found.username, role: found.role, companyId: found.companyId },
+              token: 'mock-offline-token'
             });
             get().pullInitialData();
             return { success: true, user: found, isOffline: true };
           }
 
-          return { 
-            success: false, 
+          return {
+            success: false,
             error: 'Sin conexión al servidor central. Inicie sesión con internet por primera vez para habilitar el modo offline para este usuario.',
-            isNetworkError: true 
+            isNetworkError: true
           };
         }
 
@@ -2580,7 +2585,7 @@ export const useStore = create(
             localStorage.removeItem('usuario');
             sessionStorage.clear();
           }
-        } catch (e) {}
+        } catch (e) { }
         set({ user: null, token: null });
         if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
           window.location.replace('/login');
@@ -2725,7 +2730,7 @@ export const useStore = create(
               if (currentLoggedUser && typeof localStorage !== 'undefined') {
                 try {
                   localStorage.setItem('user', JSON.stringify(currentLoggedUser));
-                } catch (e) {}
+                } catch (e) { }
               }
 
               return {
@@ -3138,24 +3143,24 @@ export const useStore = create(
           );
           const updatedSyncQueue = existingInQueue
             ? currentQueue.map((item) => {
-                if (item?.id === proyectoId && item?.tipo === 'PROYECTO') {
-                  return {
-                    ...item,
-                    companyId: companyId || item.companyId,
-                    payload: { ...(item.payload || {}), ...normalizedData, empresaId: companyId }
-                  };
-                }
-                return item;
-              })
+              if (item?.id === proyectoId && item?.tipo === 'PROYECTO') {
+                return {
+                  ...item,
+                  companyId: companyId || item.companyId,
+                  payload: { ...(item.payload || {}), ...normalizedData, empresaId: companyId }
+                };
+              }
+              return item;
+            })
             : [
-                ...currentQueue,
-                {
-                  id: proyectoId,
-                  tipo: 'PROYECTO',
-                  companyId,
-                  payload: { id: proyectoId, ...normalizedData, empresaId: companyId }
-                }
-              ];
+              ...currentQueue,
+              {
+                id: proyectoId,
+                tipo: 'PROYECTO',
+                companyId,
+                payload: { id: proyectoId, ...normalizedData, empresaId: companyId }
+              }
+            ];
 
           return {
             companies: state.companies.map((c) => {
@@ -3555,12 +3560,12 @@ export const useStore = create(
           proyectosLocales: [...(state.proyectosLocales || []), nuevoProyecto],
           syncQueue: shouldEnqueue
             ? [...(Array.isArray(state.syncQueue) ? state.syncQueue.filter((q) => q?.id !== uuidId) : []), {
-                id: uuidId,
-                tipo: 'PROYECTO',
-                companyId,
-                payload: nuevoProyecto,
-                ...(syncErrorMsg ? { syncError: syncErrorMsg, syncFailedAt: Date.now() } : {})
-              }]
+              id: uuidId,
+              tipo: 'PROYECTO',
+              companyId,
+              payload: nuevoProyecto,
+              ...(syncErrorMsg ? { syncError: syncErrorMsg, syncFailedAt: Date.now() } : {})
+            }]
             : (Array.isArray(state.syncQueue) ? state.syncQueue : [])
         }));
 
@@ -3603,11 +3608,11 @@ export const useStore = create(
         const tipoElemento = cleanTipoElemento(elementoData.tipoElemento || 'TABLERO');
         const codigo = elementoData.codigo || getNextElementId(tipoElemento, proyectoId, get());
 
-        const existingElements = proyectoId 
-          ? (targetProyecto?.elementosUnifilares || targetProyecto?.tableros || []) 
+        const existingElements = proyectoId
+          ? (targetProyecto?.elementosUnifilares || targetProyecto?.tableros || [])
           : (companies.find(c => c.id === parentCompanyId)?.elementosUnifilares || []);
-        const nextOrden = elementoData.orden !== undefined 
-          ? Number(elementoData.orden) 
+        const nextOrden = elementoData.orden !== undefined
+          ? Number(elementoData.orden)
           : (existingElements.length > 0 ? Math.max(0, ...existingElements.map(e => Number(e.orden) || 0)) + 1 : 1);
 
         const nombreFinal = (elementoData.nombre && elementoData.nombre.trim())
@@ -3929,12 +3934,12 @@ export const useStore = create(
         const prevExplicitAlimentaIds = new Set(
           existingEl
             ? [
-                ...(Array.isArray(existingEl.alimentaAIds) ? existingEl.alimentaAIds : []),
-                ...(Array.isArray(existingEl.datosTecnicos?.alimentaAIds) ? existingEl.datosTecnicos.alimentaAIds : []),
-                ...(isTransferElement(existingEl) && existingEl.datosTecnicos?.salidaCargaId ? [existingEl.datosTecnicos.salidaCargaId] : [])
-              ]
-                .map((cid) => sanitizeParentId(cid, elementoId))
-                .filter(Boolean)
+              ...(Array.isArray(existingEl.alimentaAIds) ? existingEl.alimentaAIds : []),
+              ...(Array.isArray(existingEl.datosTecnicos?.alimentaAIds) ? existingEl.datosTecnicos.alimentaAIds : []),
+              ...(isTransferElement(existingEl) && existingEl.datosTecnicos?.salidaCargaId ? [existingEl.datosTecnicos.salidaCargaId] : [])
+            ]
+              .map((cid) => sanitizeParentId(cid, elementoId))
+              .filter(Boolean)
             : []
         );
 
@@ -3977,8 +3982,8 @@ export const useStore = create(
             const nextCircuits = cleanUpdatedData.circuits !== undefined
               ? cleanUpdatedData.circuits
               : (cleanUpdatedData.datosTecnicos?.circuits !== undefined
-                  ? cleanUpdatedData.datosTecnicos.circuits
-                  : e.circuits);
+                ? cleanUpdatedData.datosTecnicos.circuits
+                : e.circuits);
             const mergedDatosTecnicos = cleanUpdatedData.datosTecnicos !== undefined
               ? { ...(e.datosTecnicos || {}), ...cleanUpdatedData.datosTecnicos, ...(nextCircuits !== undefined ? { circuits: nextCircuits } : {}) }
               : (e.datosTecnicos || {});
@@ -4382,17 +4387,25 @@ export const useStore = create(
           uuidId = crypto.randomUUID();
         }
 
-        const tipoElemento = payload.tipoElemento || payload.tipoPlantilla || 'SUBESTACION';
+        const tipoElemento = payload.tipoElemento || payload.tipoPlantilla || 'AMBIENTAL_FISICA';
         const codigo = payload.codigo || getNextElementId(tipoElemento, proyectoId, get());
 
         const existingSub = targetProyecto ? (targetProyecto.inspeccionesSubestacion || targetProyecto.subestaciones || []) : [];
-        const nextOrden = payload.orden !== undefined 
-          ? Number(payload.orden) 
+        const nextOrden = payload.orden !== undefined
+          ? Number(payload.orden)
           : (existingSub.length > 0 ? Math.max(0, ...existingSub.map(s => Number(s.orden) || 0)) + 1 : 1);
 
-        const nombreFinal = (payload.nombre && payload.nombre.trim()) 
-          ? payload.nombre.trim() 
-          : `${codigo.toUpperCase()} - Subestación`;
+        const nombreFinal = (payload.nombre && payload.nombre.trim())
+          ? payload.nombre.trim()
+          : `${codigo.toUpperCase()} - Inspección`;
+
+        const enrichedEstadoEntorno = {
+          ...(payload.estadoEntorno && typeof payload.estadoEntorno === 'object' ? payload.estadoEntorno : {}),
+          __tipoElemento: tipoElemento,
+          __codigo: codigo,
+          ...(payload.foto !== undefined ? { __foto: payload.foto } : {}),
+          ...(payload.fotoSecundaria !== undefined ? { __fotoSecundaria: payload.fotoSecundaria } : {})
+        };
 
         const nuevaSubestacion = {
           ...payload,
@@ -4401,12 +4414,14 @@ export const useStore = create(
           nombre: nombreFinal,
           tipoElemento,
           orden: nextOrden,
+          estadoEntorno: enrichedEstadoEntorno,
           tipoPlantilla: payload.tipoPlantilla || 'INSPECCION_SUBESTACION',
           proyectoId,
           empresaId: parentCompanyId,
           createdAt: new Date().toISOString()
         };
 
+        const nowSaveTs = Date.now();
         set((state) => ({
           companies: state.companies.map((c) => {
             if (c.id === parentCompanyId) {
@@ -4432,7 +4447,9 @@ export const useStore = create(
             tipo: 'SUBESTACION',
             companyId: parentCompanyId,
             payload: nuevaSubestacion
-          }]
+          }],
+          lastLocalSaveAt: nowSaveTs,
+          recentlySavedAt: { ...(state.recentlySavedAt || {}), [String(uuidId)]: nowSaveTs }
         }));
 
         return { success: true, subestacion: nuevaSubestacion };
@@ -4454,7 +4471,18 @@ export const useStore = create(
                   inspeccionesSubestacion: subestaciones.map((s) => {
                     if (s.id === subestacionId) {
                       const nextSub = mergePayloadDeep(s, updatedData);
-                      updatedSub = { ...nextSub, tipoElemento: s.tipoElemento || 'SUBESTACION', empresaId: s.empresaId || c.id, proyectoId: s.proyectoId || p.id };
+                      const resolvedTipo = nextSub.tipoElemento || s.tipoElemento || nextSub.estadoEntorno?.__tipoElemento || 'AMBIENTAL_FISICA';
+                      const resolvedCodigo = nextSub.codigo || s.codigo || nextSub.estadoEntorno?.__codigo || '';
+                      nextSub.tipoElemento = resolvedTipo;
+                      if (resolvedCodigo) nextSub.codigo = resolvedCodigo;
+                      nextSub.estadoEntorno = {
+                        ...(nextSub.estadoEntorno || {}),
+                        __tipoElemento: resolvedTipo,
+                        ...(resolvedCodigo ? { __codigo: resolvedCodigo } : {}),
+                        ...(nextSub.foto !== undefined ? { __foto: nextSub.foto } : {}),
+                        ...(nextSub.fotoSecundaria !== undefined ? { __fotoSecundaria: nextSub.fotoSecundaria } : {})
+                      };
+                      updatedSub = { ...nextSub, tipoElemento: resolvedTipo, empresaId: s.empresaId || c.id, proyectoId: s.proyectoId || p.id };
                       return nextSub;
                     }
                     return s;
@@ -4599,12 +4627,12 @@ export const useStore = create(
         const codigo = payload.codigo || getNextElementId('PUNTO_MEDICION', proyectoId, get());
 
         const existingPm = targetProyecto ? (targetProyecto.puntosMedicion || []) : [];
-        const nextOrden = payload.orden !== undefined 
-          ? Number(payload.orden) 
+        const nextOrden = payload.orden !== undefined
+          ? Number(payload.orden)
           : (existingPm.length > 0 ? Math.max(0, ...existingPm.map(p => Number(p.orden) || 0)) + 1 : 1);
 
-        const nombreFinal = (payload.nombre && payload.nombre.trim()) 
-          ? payload.nombre.trim() 
+        const nombreFinal = (payload.nombre && payload.nombre.trim())
+          ? payload.nombre.trim()
           : `${codigo.toUpperCase()} - Punto de Medición`;
 
         const nuevoPunto = {
@@ -4826,12 +4854,12 @@ export const useStore = create(
         const codigo = payload.codigo || getNextElementId('CCM', proyectoId, get());
 
         const existingCcm = targetProyecto ? (targetProyecto.ccmList || []) : [];
-        const nextOrden = payload.orden !== undefined 
-          ? Number(payload.orden) 
+        const nextOrden = payload.orden !== undefined
+          ? Number(payload.orden)
           : (existingCcm.length > 0 ? Math.max(0, ...existingCcm.map(c => Number(c.orden) || 0)) + 1 : 1);
 
-        const nombreFinal = (payload.nombre && payload.nombre.trim()) 
-          ? payload.nombre.trim() 
+        const nombreFinal = (payload.nombre && payload.nombre.trim())
+          ? payload.nombre.trim()
           : `${codigo.toUpperCase()} - CCM`;
 
         const nuevoCcm = {
@@ -5925,8 +5953,8 @@ export const useStore = create(
               const returnedFoto = record.foto || res.foto;
               const normalizedFoto = returnedFoto
                 ? ((returnedFoto.startsWith('data:') || returnedFoto.startsWith('http://') || returnedFoto.startsWith('https://') || returnedFoto.startsWith('blob:'))
-                    ? returnedFoto
-                    : `${API_BASE_URL}${returnedFoto}`)
+                  ? returnedFoto
+                  : `${API_BASE_URL}${returnedFoto}`)
                 : null;
 
               const nextFoto = elemento.eliminarFoto
@@ -6017,12 +6045,14 @@ export const useStore = create(
               'Content-Type': 'application/json',
               ...(token && token !== 'mock-offline-token' ? { 'Authorization': `Bearer ${token}` } : {})
             },
-            body: JSON.stringify({ mutations: (Array.isArray(syncQueue) ? syncQueue : []).map(item => ({
-              entity: item?.tipo,
-              id: item?.id,
-              operation: item?.operation || 'UPSERT',
-              data: item?.payload
-            })) })
+            body: JSON.stringify({
+              mutations: (Array.isArray(syncQueue) ? syncQueue : []).map(item => ({
+                entity: item?.tipo,
+                id: item?.id,
+                operation: item?.operation || 'UPSERT',
+                data: item?.payload
+              }))
+            })
           });
 
           if (res.status === 401 || res.status === 403) {
@@ -6064,10 +6094,10 @@ export const useStore = create(
       backupDatos: async (tipo = 'completo') => {
         const { user, token } = get();
         if (!user) return { success: false, error: 'No ha iniciado sesión' };
-        
+
         try {
           get().showToast('Generando backup ' + tipo + '...', 'info');
-          
+
           const res = await fetch(`${API_BASE_URL}/api/sync/backup/local`, {
             method: 'POST',
             headers: {
@@ -6076,7 +6106,7 @@ export const useStore = create(
             },
             body: JSON.stringify({ tipo })
           });
-          
+
           const data = await res.json();
           if ((data.ok || data.success) && data.archivo) {
             // Guardar archivo en localforage
@@ -6097,10 +6127,10 @@ export const useStore = create(
 
       respaldarEnLocalStorage: async (nombre, contenidoJson) => {
         // Guardar backup codificado en localforage
-        const contenidoBlob = typeof contenidoJson === 'string' 
-          ? contenidoJson 
+        const contenidoBlob = typeof contenidoJson === 'string'
+          ? contenidoJson
           : JSON.stringify(contenidoJson, null, 2);
-        
+
         await localforage.setItem(nombre, contenidoBlob);
         get().showToast('Backup guardado en almacenamiento local', 'success');
       },
@@ -6112,7 +6142,7 @@ export const useStore = create(
       listarBackupsLocales: async () => {
         const keys = await localforage.keys();
         const backups = [];
-        
+
         for (const key of keys) {
           if (key.startsWith('backup-')) {
             const data = await localforage.getItem(key);
@@ -6123,19 +6153,19 @@ export const useStore = create(
             });
           }
         }
-        
+
         return backups;
       },
 
       eliminarBackupLocal: async (nombre) => {
         await localforage.removeItem(nombre);
       },
-      
+
       messages: [],
       sendMessage: async (receiverId, text) => {
         const { user, token } = get();
         if (!user) return { success: false, error: 'No ha iniciado sesión.' };
-        
+
         const newMessage = {
           id: `msg-${Date.now()}`,
           senderId: user.id,
@@ -6144,11 +6174,11 @@ export const useStore = create(
           text,
           createdAt: new Date().toISOString()
         };
-        
+
         set((state) => ({
           messages: [...(state.messages || []), newMessage]
         }));
-        
+
         try {
           const res = await fetch(`${API_BASE_URL}/api/messages`, {
             method: 'POST',
@@ -6508,13 +6538,16 @@ export const useStore = create(
           if (state.token && state.token !== 'mock-offline-token' && typeof navigator !== 'undefined' && navigator.onLine) {
             // Prioridad Local-First: Solo descargar datos del servidor tras rehidratar si NO hay mutaciones pendientes locales en la cola
             if (state.syncQueue.length === 0) {
-              Promise.resolve(state.pullInitialData?.()).catch(() => {});
+              Promise.resolve(state.pullInitialData?.()).catch(() => { });
             }
             if (state.user && state.user.role === 'ADMIN') {
-              Promise.resolve(state.fetchUsersList?.()).catch(() => {});
+              Promise.resolve(state.fetchUsersList?.()).catch(() => { });
             }
           }
         }
+        queueMicrotask(() => {
+          useStore.setState({ hasHydrated: true });
+        });
       }
     }
   )

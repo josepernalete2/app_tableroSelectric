@@ -21,6 +21,7 @@ import CcmComponent from '../components/CcmComponent';
 import DiagramaUnifilarBlueprint, { getSavedDiagramCrop } from '../components/DiagramaUnifilarBlueprint';
 import { printUnifilarA4Landscape } from '../components/ModalDiagramaUnifilar';
 import { exportarInformeADocx } from '../utils/exportInformeDocx';
+import { calcularResumenInspeccion } from '../utils/inspeccionesConfig';
 import {
   ArrowLeft,
   Printer,
@@ -79,57 +80,12 @@ const cleanDisplayVal = (val, fallback = '—') => {
 };
 
 const getInspeccionMeta = (sub) => {
-  const raw = String(sub?.tipoElemento || sub?.tipo || '').trim().toUpperCase();
-  if (raw === 'TERMOGRAFICA') {
-    const eq = sub?.equiposPrincipales || {};
-    const dtVal = eq.deltaT !== undefined && eq.deltaT !== '' ? `${eq.deltaT} °C` : '—';
-    return {
-      key: 'TERMOGRAFICA',
-      badge: 'Termografía',
-      resumen: `ΔT: ${dtVal} | Severidad: ${eq.severidadNeta || 'NORMAL'}${eq.camaraModelo ? ` | Cámara: ${eq.camaraModelo}` : ''}`
-    };
-  }
-  if (raw === 'SISTEMA_ATERRAMIENTO' || raw === 'PUESTA_TIERRA') {
-    const pat = sub?.puestaTierra || {};
-    const res = pat.resistenciaOhms ? `${pat.resistenciaOhms} Ω` : '—';
-    return {
-      key: 'SISTEMA_ATERRAMIENTO',
-      badge: 'Aterramiento (SPAT)',
-      resumen: `R: ${res} | ${pat.cumplimientoIeee80 || pat.metodoMedicion || 'IEEE 80'}`
-    };
-  }
-  if (raw === 'TANQUE_COMBUSTIBLE') {
-    const ent = sub?.estadoEntorno || {};
-    return {
-      key: 'TANQUE_COMBUSTIBLE',
-      badge: 'Tanque Combustible',
-      resumen: `${ent.tipoCombustible || 'DIÉSEL'} | Cap: ${ent.capacidadLitros || '—'} L (${ent.nivelPorcentaje || '—'}%)${ent.autonomiaHorasCalculada ? ` | Autonomía: ${ent.autonomiaHorasCalculada} h` : ''}`
-    };
-  }
-
-  // Obras Civiles / Subestación
-  const sections = ['estadoEntorno', 'obrasCiviles', 'equiposPrincipales', 'puestaTierra', 'edificioControl'];
-  let badCount = 0;
-  let regularCount = 0;
-  sections.forEach((sec) => {
-    const secObj = sub?.[sec];
-    if (secObj && typeof secObj === 'object') {
-      Object.values(secObj).forEach((entry) => {
-        if (entry && typeof entry === 'object') {
-          if (entry.estado === 'M') badCount += 1;
-          else if (entry.estado === 'R') regularCount += 1;
-        }
-      });
-    }
-  });
-  const novedadesTxt = (badCount + regularCount) > 0
-    ? `${badCount} Malo(s), ${regularCount} Regular(es)`
-    : 'Ítems conformes';
-
+  const res = calcularResumenInspeccion(sub);
   return {
-    key: 'AMBIENTAL_FISICA',
-    badge: 'Subestación / Ambiental',
-    resumen: `${sub?.nivelTension || 'S/T'} | ${novedadesTxt}`
+    key: res.tipo,
+    badge: res.badge,
+    resumen: res.resumen,
+    details: res
   };
 };
 
@@ -611,50 +567,52 @@ export default function InformeCompiladoView() {
 
     vSubestaciones.forEach((sub) => {
       const meta = getInspeccionMeta(sub);
+      const det = meta.details;
       const name = cleanElementName(sub.nombre, sub.id, sub.codigo);
-      const code = getElementCode(sub, sub.tipoElemento || 'SUBESTACION');
+      const code = getElementCode(sub, meta.key);
       const ubic = cleanDisplayVal(resolveElementUbicacionDisplay(sub));
 
+      // 1. Hallazgos automáticos por ítems del checklist marcados como Malo (M)
+      (det.entries || [])
+        .filter((e) => e.estado === 'M')
+        .forEach((e) => {
+          findings.push({
+            id: `${sub.id}-chk-${e.key}`,
+            equipo: name,
+            codigo: code,
+            ubicacion: ubic,
+            categoria: meta.badge,
+            severidad: 'ALTA',
+            detalle: `${e.label} — Estado: Malo${e.observacion ? ` (${e.observacion})` : ''}.`,
+            recomendacion: `Ejecutar acción correctiva inmediata en "${e.label}" para ${name}.`
+          });
+        });
+
+      // 2. Hallazgos técnicos específicos por tipo
       if (meta.key === 'TERMOGRAFICA') {
-        const dtNum = parseFloat(sub.equiposPrincipales?.deltaT || 0);
-        if (!isNaN(dtNum) && dtNum > 10) {
+        if (det.deltaT !== null && det.deltaT > 10) {
           findings.push({
             id: `${sub.id}-termo`,
             equipo: name,
             codigo: code,
             ubicacion: ubic,
             categoria: 'Termografía',
-            severidad: dtNum > 20 ? 'ALTA' : 'MEDIA',
-            detalle: meta.resumen,
+            severidad: det.deltaT > 20 ? 'ALTA' : 'MEDIA',
+            detalle: `Sobrecalentamiento detectado: ΔT = ${det.deltaT} °C (${det.severidadNeta}).`,
             recomendacion: 'Realizar apriete de bornes con torquímetro, limpieza de contactos y reinspección termográfica.'
           });
         }
       } else if (meta.key === 'SISTEMA_ATERRAMIENTO') {
-        const rNum = parseFloat(sub.puestaTierra?.resistenciaOhms || 0);
-        if (!isNaN(rNum) && rNum > 5.0) {
+        if (det.resistenciaNum !== null && det.resistenciaNum > 5.0) {
           findings.push({
             id: `${sub.id}-spat`,
             equipo: name,
             codigo: code,
             ubicacion: ubic,
             categoria: 'Telurometría SPAT',
-            severidad: rNum > 10 ? 'ALTA' : 'MEDIA',
-            detalle: `Resistencia de malla medida de ${rNum} Ω (supera el objetivo óptimo de 5.0 Ω).`,
+            severidad: det.resistenciaNum > 10 ? 'ALTA' : 'MEDIA',
+            detalle: `Resistencia de puesta a tierra medida de ${det.resistenciaNum} Ω (${det.cumplimientoIeee80}).`,
             recomendacion: 'Realizar mantenimiento de electrodos, mejora de suelo (hidrogel/bentonita) o ampliación de malla PAT.'
-          });
-        }
-      } else {
-        const obsSub = extractObservationText(sub);
-        if (meta.resumen.includes('Malo') || meta.resumen.includes('Regular') || obsSub) {
-          findings.push({
-            id: `${sub.id}-sub`,
-            equipo: name,
-            codigo: code,
-            ubicacion: ubic,
-            categoria: meta.badge,
-            severidad: meta.resumen.includes('Malo') ? 'ALTA' : 'INFO',
-            detalle: obsSub || meta.resumen,
-            recomendacion: obsSub || 'Ejecutar mantenimiento correctivo sobre los ítems marcados como Regular/Malo en planilla.'
           });
         }
       }
@@ -1892,7 +1850,7 @@ export default function InformeCompiladoView() {
             {showSec('INSPECCIONES') && (
               <div className="space-y-2 break-inside-avoid">
                 <h3 className="text-xs font-bold uppercase tracking-wide text-slate-200 print:text-slate-800 flex items-center justify-between">
-                  <span>2.8 Inspecciones Técnicas Especializadas (Subestación, Termografía, SPAT, Tanques)</span>
+                  <span>2.8 Inspecciones Técnicas Especializadas</span>
                   <span className="text-[10px] text-slate-500 font-normal">Total: {vSubestaciones.length}</span>
                 </h3>
                 {vSubestaciones.length > 0 ? (
@@ -1900,10 +1858,10 @@ export default function InformeCompiladoView() {
                     <table className="w-full text-[11px] text-left border border-slate-800 print:border-slate-300">
                       <thead className="bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-400 print:bg-slate-100 print:text-slate-800">
                         <tr>
-                          <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">Código / Nombre</th>
-                          <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">Tipo Inspección</th>
+                          <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">ID / Nombre</th>
+                          <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">Tipo de Inspección</th>
                           <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">Ubicación</th>
-                          <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">Resultado / Métricas</th>
+                          <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">Resultado / Resumen Técnico</th>
                           <th className="py-1.5 px-2.5 border-b border-slate-800 print:border-slate-300">Fecha / Inspector</th>
                         </tr>
                       </thead>
@@ -1914,7 +1872,7 @@ export default function InformeCompiladoView() {
                             <tr key={sub.id} className="hover:bg-slate-900/50 print:hover:bg-transparent">
                               <td className="py-1.5 px-2.5 font-bold">
                                 <span>{cleanElementName(sub.nombre, sub.id, sub.codigo)}</span>{' '}
-                                <span className="text-[9px] font-mono text-amber-400 print:text-slate-700">[{getElementCode(sub, sub.tipoElemento || 'SUBESTACION')}]</span>
+                                <span className="text-[9px] font-mono text-amber-400 print:text-slate-700">[{getElementCode(sub, meta.key)}]</span>
                               </td>
                               <td className="py-1.5 px-2.5 font-semibold">{meta.badge}</td>
                               <td className="py-1.5 px-2.5">{cleanDisplayVal(resolveElementUbicacionDisplay(sub))}</td>

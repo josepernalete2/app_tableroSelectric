@@ -70,6 +70,7 @@ import { eliminarImagenEnR2Cliente } from '../utils/syncService';
 import { API_BASE_URL } from '../utils/api';
 import { calcularPotenciaEstimadaTablero } from '../utils/potenciaTablero';
 import { PRESET_UBICACIONES } from '../utils/electricalPresets';
+import { failedImageUrls } from '../components/DualPhotoUploader';
 
 // Componente para renderizar Base64 / Blobs / URLs de forma segura con fallback limpio
 const SafeImage = ({ blob, src, alt, className, fallback = null }) => {
@@ -89,16 +90,19 @@ const SafeImage = ({ blob, src, alt, className, fallback = null }) => {
     }
   }, [blob, src]);
 
-  const rawSrc = objectUrl || (typeof src === 'string' ? src : null);
-  const finalSrc = getCleanImageUrl(rawSrc, API_BASE_URL);
-  if (!finalSrc || hasError) return fallback;
+  const rawSrc = objectUrl || (typeof src === 'string' && src.trim() ? src.trim() : null);
+  const finalSrc = rawSrc ? getCleanImageUrl(rawSrc, API_BASE_URL) : null;
+  if (!finalSrc || !String(finalSrc).trim() || hasError || failedImageUrls.has(finalSrc)) return fallback;
 
   return (
     <img 
       src={finalSrc} 
       alt={alt || "Evidencia fotográfica"} 
       className={className} 
-      onError={() => setHasError(true)}
+      onError={() => {
+        if (finalSrc) failedImageUrls.add(finalSrc);
+        setHasError(true);
+      }}
     />
   );
 };
@@ -1119,14 +1123,15 @@ export const ProyectoView = () => {
 
     if (tipoInspeccionModal === 'AMBIENTAL_FISICA' || tipoInspeccionModal === 'SUBESTACION') {
       const result = addInspeccionSubestacion(proyectoId, {
-        nombre: subestacionNombre.trim() || 'Subestación Principal',
+        nombre: subestacionNombre.trim() || 'Inspección Ambiental / Física',
+        tipoElemento: 'AMBIENTAL_FISICA',
         ubicacion: subestacionUbicacion.trim() || 'Sala Eléctrica',
-        nivelTension: nivelTension.trim() || '13.8 kV',
+        nivelTension: '',
         inspector: inspectorName.trim() || 'No asignado',
         fecha: new Date().toISOString().split('T')[0],
         hora: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
-        estadoEntorno: {},
-        obrasCiviles: {},
+        estadoEntorno: { __tipoElemento: 'AMBIENTAL_FISICA' },
+        obrasCiviles: { __checklist: {} },
         equiposPrincipales: {},
         puestaTierra: {},
         edificioControl: {}
@@ -1165,6 +1170,9 @@ export const ProyectoView = () => {
         estadoEntorno: {},
         obrasCiviles: {},
         equiposPrincipales: {
+          tempAmbiente: termoTempAmbiente,
+          tempPuntoCaliente: termoTempPuntoCaliente,
+          tempReferencia: termoTempRef,
           temperaturaAmbiente: termoTempAmbiente,
           temperaturaPuntoCaliente: termoTempPuntoCaliente,
           temperaturaReferencia: termoTempRef,
@@ -2879,7 +2887,16 @@ export const ProyectoView = () => {
                     
                     {previewUrl || foto ? (
                       <div className="relative rounded-xl overflow-hidden border border-slate-800 bg-slate-950 aspect-video flex items-center justify-center group shadow-md shrink-0">
-                        <img src={previewUrl || foto} alt="Vista previa" className="w-full h-full object-cover" />
+                        <SafeImage
+                          src={previewUrl || foto}
+                          alt="Vista previa"
+                          className="w-full h-full object-cover"
+                          fallback={
+                            <div className="p-4 text-center text-[11px] text-slate-400">
+                              Imagen no disponible en nube — puedes subir una nueva
+                            </div>
+                          }
+                        />
                         <button
                           type="button"
                           onClick={() => {
@@ -3050,18 +3067,6 @@ export const ProyectoView = () => {
                       onChange={(e) => setSubestacionUbicacion(e.target.value)}
                       placeholder="Ej. Patio de Transformadores Norte / Sala Eléctrica"
                       className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 rounded-xl text-sm text-slate-100 focus:outline-none placeholder-slate-600 h-11 transition-all"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1.5">
-                      Nivel de Tensión (COVENIN 159:1997)
-                    </label>
-                    <TensionNominalInput
-                      tipo="TODAS"
-                      value={nivelTension}
-                      onChange={(val) => setNivelTension(val)}
-                      placeholder="Ej. 13800 V, 4800 V, 34500 V"
                     />
                   </div>
                 </>
