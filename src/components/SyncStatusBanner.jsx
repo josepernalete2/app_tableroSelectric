@@ -14,7 +14,8 @@ import {
   Camera,
   FileText,
   X,
-  Play
+  Play,
+  DownloadCloud
 } from 'lucide-react';
 
 export default function SyncStatusBanner() {
@@ -38,6 +39,7 @@ export default function SyncStatusBanner() {
   } = useSync();
 
   const [isRefreshingServer, setIsRefreshingServer] = useState(false);
+  const [isPreparingOffline, setIsPreparingOffline] = useState(false);
 
   // Estados locales para interactividad y depuración
   const [isManualSyncing, setIsManualSyncing] = useState(false);
@@ -117,6 +119,44 @@ export default function SyncStatusBanner() {
       showToast?.('No se pudo actualizar desde el servidor.', 'error');
     } finally {
       setIsRefreshingServer(false);
+    }
+  };
+
+  // Preparar dispositivo para trabajo en campo sin internet (SW + datos + catálogo en IndexedDB)
+  const handlePrepareOffline = async () => {
+    if (isPreparingOffline || isSyncing || !isOnline) return;
+    setIsPreparingOffline(true);
+    try {
+      let swReady = false;
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        try {
+          const reg = await Promise.race([
+            navigator.serviceWorker.ready,
+            new Promise((resolve) => setTimeout(() => resolve(null), 2500))
+          ]);
+          swReady = Boolean(reg && reg.active);
+        } catch {
+          swReady = false;
+        }
+      }
+
+      const store = useStore.getState();
+      await Promise.allSettled([
+        store.pullInitialData?.({ force: true }),
+        store.fetchCatalogoArtefactos?.()
+      ]);
+
+      const companies = useStore.getState().companies || [];
+      const totalEmpresas = companies.length;
+      const totalProyectos = companies.reduce((acc, c) => acc + (c?.proyectos?.length || 0), 0);
+      showToast?.(
+        `Listo para trabajar sin internet: ${swReady ? 'App en caché' : 'Datos en caché'} + ${totalEmpresas} empresa(s) y ${totalProyectos} proyecto(s) guardados localmente.`,
+        'success'
+      );
+    } catch {
+      showToast?.('No se pudo completar la preparación offline. Intente nuevamente.', 'error');
+    } finally {
+      setIsPreparingOffline(false);
     }
   };
 
@@ -262,6 +302,16 @@ export default function SyncStatusBanner() {
           <span className="hidden sm:inline-flex bg-emerald-500/20 text-emerald-300 px-2.5 py-0.5 rounded-full text-[10px] font-mono border border-emerald-500/30">
             Al día
           </span>
+          <button
+            type="button"
+            onClick={handlePrepareOffline}
+            disabled={isPreparingOffline || isRefreshingServer || isSyncing}
+            className="inline-flex items-center gap-1 bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 hover:text-white px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-sky-500/40 transition-all cursor-pointer disabled:opacity-50"
+            title="Descargar todos los datos y verificar caché para trabajar sin internet en campo"
+          >
+            <DownloadCloud className={`w-3 h-3 ${isPreparingOffline ? 'animate-pulse' : ''}`} />
+            <span className="hidden md:inline">{isPreparingOffline ? 'Preparando...' : 'Preparar Offline'}</span>
+          </button>
           <button
             type="button"
             onClick={handleRefreshFromServer}

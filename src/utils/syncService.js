@@ -222,6 +222,7 @@ export function stripAllImagePayloads(obj) {
       trimmed.startsWith('/api/sync/image?key=') ||
       trimmed.startsWith('/api/sync/image/') ||
       trimmed.startsWith('/uploads/') ||
+      trimmed.startsWith('offline-photo://') ||
       trimmed.startsWith('http://') ||
       trimmed.startsWith('https://')
     ) {

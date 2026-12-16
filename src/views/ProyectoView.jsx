@@ -71,26 +71,43 @@ import { API_BASE_URL } from '../utils/api';
 import { calcularPotenciaEstimadaTablero } from '../utils/potenciaTablero';
 import { PRESET_UBICACIONES } from '../utils/electricalPresets';
 import { failedImageUrls } from '../components/DualPhotoUploader';
+import { getOfflinePhotoBlob, isOfflinePhotoUri } from '../utils/offlinePhotoStore';
 
-// Componente para renderizar Base64 / Blobs / URLs de forma segura con fallback limpio
+// Componente para renderizar Base64 / Blobs / URLs / offline-photo:// de forma segura con fallback limpio
 const SafeImage = ({ blob, src, alt, className, fallback = null }) => {
   const [objectUrl, setObjectUrl] = useState(null);
   const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
     setHasError(false);
+    let active = true;
+    let createdUrl = null;
+
     if (blob instanceof Blob || blob instanceof File) {
-      const url = URL.createObjectURL(blob);
-      setObjectUrl(url);
-      return () => {
-        URL.revokeObjectURL(url);
-      };
+      createdUrl = URL.createObjectURL(blob);
+      setObjectUrl(createdUrl);
+    } else if (isOfflinePhotoUri(src)) {
+      setObjectUrl(null);
+      getOfflinePhotoBlob(src).then((offlineBlob) => {
+        if (!active) return;
+        if (offlineBlob) {
+          createdUrl = URL.createObjectURL(offlineBlob);
+          setObjectUrl(createdUrl);
+        } else {
+          setHasError(true);
+        }
+      });
     } else {
       setObjectUrl(null);
     }
+
+    return () => {
+      active = false;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
   }, [blob, src]);
 
-  const rawSrc = objectUrl || (typeof src === 'string' && src.trim() ? src.trim() : null);
+  const rawSrc = objectUrl || (typeof src === 'string' && src.trim() && !isOfflinePhotoUri(src) ? src.trim() : null);
   const finalSrc = rawSrc ? getCleanImageUrl(rawSrc, API_BASE_URL) : null;
   if (!finalSrc || !String(finalSrc).trim() || hasError || failedImageUrls.has(finalSrc)) return fallback;
 

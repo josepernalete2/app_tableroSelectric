@@ -2,6 +2,7 @@ import { useEffect, useState, useRef, useCallback } from 'react';
 import useStore from '../store/useStore.js';
 import { API_BASE_URL } from './api.js';
 import { compressImageToBase64 } from './imageUtils.js';
+import { resolveAndUploadOfflinePhotosInPayload } from './offlinePhotoStore.js';
 import {
   VALID_TIPOS_ELEMENTO,
   cleanTipoElemento,
@@ -87,12 +88,20 @@ export function useSync() {
       useStore.getState().setSyncProgress?.(null);
     };
 
+    const handleTriggerSyncEvent = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        procesarColaSincronizacion(false);
+      }
+    };
+
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener('selectric-trigger-sync', handleTriggerSyncEvent);
 
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('selectric-trigger-sync', handleTriggerSyncEvent);
     };
   }, []);
 
@@ -511,7 +520,38 @@ export function useSync() {
 
         const chunk = jsonItems.slice(i, i + SYNC_BATCH_SIZE);
         const safeChunk = Array.isArray(chunk) ? chunk : [];
-        const chunkMutations = (await Promise.all(safeChunk.map(prepareMutation))).filter(Boolean);
+        const freshToken = getFreshToken();
+        const hydratedChunk = [];
+        let authExpiredDuringPhotoUpload = false;
+
+        for (const item of safeChunk) {
+          try {
+            const { payload: resolvedPayload, uploadedCount } = await resolveAndUploadOfflinePhotosInPayload(
+              item?.payload,
+              API_BASE_URL,
+              freshToken
+            );
+            if (uploadedCount > 0) {
+              hydratedChunk.push({ ...item, payload: resolvedPayload });
+            } else {
+              hydratedChunk.push(item);
+            }
+          } catch (photoErr) {
+            if (photoErr?.status === 401 || photoErr?.status === 403) {
+              authExpiredDuringPhotoUpload = true;
+              break;
+            }
+            hydratedChunk.push(item);
+          }
+        }
+
+        if (authExpiredDuringPhotoUpload) {
+          const pendingCount = (useStore.getState().syncQueue || []).length;
+          showToast?.(`Sesión vencida: vuelve a iniciar sesión para subir tus ${pendingCount} cambio(s) pendiente(s).`, 'warning');
+          break;
+        }
+
+        const chunkMutations = (await Promise.all(hydratedChunk.map(prepareMutation))).filter(Boolean);
 
         const currentStep = Math.min(processedCount + safeChunk.length, totalItems);
         const itemNames = safeChunk.map((c) => c?.payload?.nombre || c?.payload?.codigo || c?.tipo || 'Ítem').join(', ');
@@ -529,7 +569,9 @@ export function useSync() {
         let batchRes = await sincronizarLote(chunkMutations, DEFAULT_REQUEST_TIMEOUT_MS);
 
         if (batchRes.status === 401 || batchRes.status === 403) {
+          const pendingCount = (useStore.getState().syncQueue || []).length;
           console.warn('[SYNC CLIENT] Sesión expirada durante la sincronización.');
+          showToast?.(`Sesión vencida: vuelve a iniciar sesión para subir tus ${pendingCount} cambio(s) pendiente(s).`, 'warning');
           break;
         }
 

@@ -5,6 +5,20 @@ import { API_BASE_URL } from '../utils/api.js';
 import { cleanTipoElemento, enviarElementoDirectoAlServidor, fetchWithTimeout, DEFAULT_REQUEST_TIMEOUT_MS, readResponsePayload, registrarEmpresaApi, stripAllImagePayloads } from '../utils/syncService.js';
 import { calcularCensoCarga } from '../utils/calculoCensoCarga.js';
 
+const hashOfflineCredential = async (username, password) => {
+  const input = `${String(username || '').trim().toLowerCase()}::${String(password || '')}`;
+  try {
+    if (typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
+      const data = new TextEncoder().encode(input);
+      const buf = await crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch {
+    // Fallback sin subtle (contexto HTTP no-localhost)
+  }
+  return null;
+};
+
 // Configurar localforage
 localforage.config({
   name: 'app-tableros-electricos',
@@ -2257,6 +2271,7 @@ export const useStore = create(
           lowerMsg.includes('no autenticado');
 
         if (status === 401 || isTokenError) {
+          const pendingCount = Array.isArray(get().syncQueue) ? get().syncQueue.length : 0;
           try {
             if (typeof window !== 'undefined') {
               localStorage.removeItem('token');
@@ -2266,7 +2281,14 @@ export const useStore = create(
             }
           } catch (e) { }
 
+          // Conservar intactos syncQueue, companies y offline_photos_store
           set({ user: null, token: null });
+          if (pendingCount > 0) {
+            get().showToast?.(
+              `Sesión vencida: vuelve a iniciar sesión para subir tus ${pendingCount} cambio(s) pendiente(s).`,
+              'warning'
+            );
+          }
 
           if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
             window.location.replace('/login');
@@ -2483,7 +2505,8 @@ export const useStore = create(
             const data = await res.json().catch(() => ({}));
 
             if (res.ok && data.ok) {
-              // Cachear usuario para soporte offline posterior
+              // Cachear usuario con hash SHA-256 local para soporte de login offline seguro
+              const offlinePasswordHash = await hashOfflineCredential(data.user.username, password);
               const currentUsers = get().usersList || [];
               const userIndex = currentUsers.findIndex(
                 u => (u.username || '').toLowerCase() === data.user.username.toLowerCase()
@@ -2494,6 +2517,7 @@ export const useStore = create(
                 username: data.user.username,
                 role: data.user.role,
                 companyId: data.user.companyId,
+                ...(offlinePasswordHash ? { offlinePasswordHash } : {}),
                 cachedAt: new Date().toISOString()
               };
 
@@ -2520,7 +2544,14 @@ export const useStore = create(
               if (data.user?.role === 'ADMIN') {
                 get().fetchUsersList();
               }
-              get().pullInitialData();
+              const pendingAfterLogin = Array.isArray(get().syncQueue) ? get().syncQueue.length : 0;
+              if (pendingAfterLogin > 0 && typeof window !== 'undefined') {
+                setTimeout(() => {
+                  window.dispatchEvent(new CustomEvent('selectric-trigger-sync'));
+                }, 400);
+              } else {
+                get().pullInitialData();
+              }
               return { success: true, user: data.user };
             }
 
@@ -2559,12 +2590,28 @@ export const useStore = create(
           });
 
           if (found) {
+            if (found.offlinePasswordHash) {
+              const candidateHash = await hashOfflineCredential(found.username || cleanUsername, password);
+              if (candidateHash && candidateHash !== found.offlinePasswordHash) {
+                return {
+                  success: false,
+                  error: 'Contraseña incorrecta para acceso en Modo Offline.'
+                };
+              }
+            }
+            const offlineUser = { id: found.id, username: found.username, role: found.role, companyId: found.companyId };
+            try {
+              if (typeof localStorage !== 'undefined') {
+                localStorage.setItem('user', JSON.stringify(offlineUser));
+                localStorage.setItem('token', 'mock-offline-token');
+              }
+            } catch { }
             set({
-              user: { id: found.id, username: found.username, role: found.role, companyId: found.companyId },
+              user: offlineUser,
               token: 'mock-offline-token'
             });
-            get().pullInitialData();
-            return { success: true, user: found, isOffline: true };
+            get().showToast?.('Ingresaste en Modo Offline. Todo se guardará localmente hasta recuperar señal.', 'info');
+            return { success: true, user: offlineUser, isOffline: true };
           }
 
           return {

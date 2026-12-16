@@ -20,10 +20,21 @@ import BackupView from './views/BackupView';
 import SidebarLayout from './components/SidebarLayout';
 import { ArrowLeft, User, LogOut, Printer } from 'lucide-react';
 
-// Wrapper para Rutas Protegidas
+// Wrapper para Rutas Protegidas (espera hidratación de IndexedDB antes de redirigir offline)
 const ProtectedRoute = ({ children }) => {
   const user = useStore((state) => state.user);
+  const hasHydrated = useStore((state) => state.hasHydrated);
   const hasToken = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+
+  if (!hasHydrated && !user && !hasToken) {
+    return (
+      <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col items-center justify-center p-6 text-center space-y-3 font-sans">
+        <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
+        <p className="text-sm font-semibold text-slate-300">Cargando datos locales...</p>
+      </div>
+    );
+  }
+
   if (!user && !hasToken) {
     return <Navigate to="/login" replace />;
   }

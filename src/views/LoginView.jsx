@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useStore from '../store/useStore';
 import { Zap, ShieldCheck, Loader2, AlertCircle, WifiOff, Eye, EyeOff } from 'lucide-react';
@@ -10,8 +10,20 @@ export const LoginView = () => {
   const [error, setError] = useState('');
   const [isNetworkError, setIsNetworkError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const login = useStore((state) => state.login);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -67,6 +79,15 @@ export const LoginView = () => {
 
         {/* Formulario */}
         <form onSubmit={handleSubmit} className="space-y-6">
+          {!isOnline && (
+            <div className="p-3.5 rounded-xl bg-amber-950/40 border border-amber-700/70 text-amber-200 text-xs flex items-start gap-2.5 leading-relaxed">
+              <WifiOff className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+              <span>
+                <strong>Sin conexión a internet</strong> — Puedes iniciar sesión en Modo Offline si ya ingresaste antes en este equipo.
+              </span>
+            </div>
+          )}
+
           {error && (
             <div className={`p-4 rounded-xl text-xs flex items-start gap-2.5 leading-relaxed ${isNetworkError
               ? 'bg-amber-950/40 border border-amber-800/80 text-amber-300'

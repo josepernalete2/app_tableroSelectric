@@ -5,6 +5,12 @@ import useStore from '../store/useStore';
 import { API_BASE_URL } from '../utils/api';
 import { procesarImagenParaSubida, inspeccionarArchivoImagen, getCleanImageUrl } from '../utils/imageUtils';
 import { eliminarImagenEnR2Cliente } from '../utils/syncService';
+import {
+  saveOfflinePhoto,
+  getOfflinePhotoBlob,
+  removeOfflinePhoto,
+  isOfflinePhotoUri
+} from '../utils/offlinePhotoStore';
 
 // Carga de fotografías reactivada (Modo Online directo hacia Cloudflare R2)
 export const PHOTO_UPLOAD_PAUSED = false;
@@ -19,29 +25,42 @@ export const SafePreviewImage = ({ blob, src, alt, className, onError, fallback 
 
   useEffect(() => {
     setImgError(false);
+    let active = true;
+    let createdUrl = null;
+
     if (blob instanceof Blob || blob instanceof File) {
-      const url = URL.createObjectURL(blob);
-      setObjectUrl(url);
-      return () => {
-        URL.revokeObjectURL(url);
-      };
+      createdUrl = URL.createObjectURL(blob);
+      setObjectUrl(createdUrl);
     } else if (blob && (blob instanceof ArrayBuffer || ArrayBuffer.isView(blob))) {
       try {
         const b = new Blob([blob]);
-        const url = URL.createObjectURL(b);
-        setObjectUrl(url);
-        return () => {
-          URL.revokeObjectURL(url);
-        };
-      } catch (err) {
+        createdUrl = URL.createObjectURL(b);
+        setObjectUrl(createdUrl);
+      } catch {
         setObjectUrl(null);
       }
+    } else if (isOfflinePhotoUri(src)) {
+      setObjectUrl(null);
+      getOfflinePhotoBlob(src).then((offlineBlob) => {
+        if (!active) return;
+        if (offlineBlob) {
+          createdUrl = URL.createObjectURL(offlineBlob);
+          setObjectUrl(createdUrl);
+        } else {
+          setImgError(true);
+        }
+      });
     } else {
       setObjectUrl(null);
     }
+
+    return () => {
+      active = false;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
   }, [blob, src]);
 
-  const rawSrc = objectUrl || (typeof src === 'string' && src.trim() ? src.trim() : null);
+  const rawSrc = objectUrl || (typeof src === 'string' && src.trim() && !isOfflinePhotoUri(src) ? src.trim() : null);
   const finalSrc = rawSrc ? getCleanImageUrl(rawSrc, API_BASE_URL) : null;
 
   if (!finalSrc || !String(finalSrc).trim()) return null;
@@ -92,6 +111,7 @@ export default function DualPhotoUploader({
   const [isProcessing, setIsProcessing] = useState(false);
   const [processingStep, setProcessingStep] = useState('Leyendo imagen...');
   const [uploadError, setUploadError] = useState(null);
+  const [offlineNotice, setOfflineNotice] = useState(null);
 
   // Determinar la fuente activa de imagen
   const activeSrc = value || foto || fotoSrc || previewUrl || null;
@@ -117,10 +137,7 @@ export default function DualPhotoUploader({
 
     try {
       setUploadError(null);
-
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        throw Object.assign(new Error('Sin conexión a internet para subir fotografías.'), { etapa: 'UPLOAD_HTTP' });
-      }
+      setOfflineNotice(null);
 
       if (fileSnapshot.size > maxSizeMB * 1024 * 1024) {
         throw Object.assign(
@@ -132,7 +149,7 @@ export default function DualPhotoUploader({
       setIsProcessing(true);
       setProcessingStep('Leyendo imagen...');
 
-      // 1. Inspeccionar y procesar con pipeline Tablet-First en cascada
+      // 1. Inspeccionar y procesar con pipeline Tablet-First en cascada (siempre local primero)
       diagSnapshot = await inspeccionarArchivoImagen(fileSnapshot);
       const isHeicInput =
         diagSnapshot.detectedFormat === 'heic' ||
@@ -161,11 +178,28 @@ export default function DualPhotoUploader({
         throw Object.assign(new Error('El procesador devolvió una imagen vacía.'), { etapa: 'CANVAS' });
       }
 
-      // 2. Crear File explícito JPEG y subir a Cloudflare R2
-      currentEtapa = 'UPLOAD_HTTP';
-      setProcessingStep('Subiendo a la nube...');
       const uploadMime = processed?.mimeType || outBlob.type || 'image/jpeg';
       const uploadExt = uploadMime.includes('png') ? 'png' : uploadMime.includes('webp') ? 'webp' : 'jpg';
+
+      const guardarLocalmenteOffline = async () => {
+        setProcessingStep('Guardando foto localmente...');
+        const offlineUri = await saveOfflinePhoto(outBlob, { mimeType: uploadMime, ext: uploadExt });
+        onPhotoChange?.(offlineUri, outBlob);
+        onImageSelected?.(outBlob, offlineUri);
+        onChange?.(offlineUri);
+        setOfflineNotice('Foto guardada localmente (se subirá automáticamente al recuperar internet).');
+        useStore.getState().showToast?.('Foto guardada localmente (pendiente de subida a la nube)', 'info');
+      };
+
+      // Si no hay conexión, guardar directamente en IndexedDB (offline_photos_store)
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        await guardarLocalmenteOffline();
+        return;
+      }
+
+      // 2. Intentar subir a Cloudflare R2; si falla por red/timeout, guardar offline automáticamente
+      currentEtapa = 'UPLOAD_HTTP';
+      setProcessingStep('Subiendo a la nube...');
       const uploadFile = new File([outBlob], `foto.${uploadExt}`, { type: uploadMime });
 
       const formData = new FormData();
@@ -176,11 +210,25 @@ export default function DualPhotoUploader({
         (typeof localStorage !== 'undefined' ? localStorage.getItem('token') : '') ||
         '';
 
-      const response = await fetch(`${API_BASE_URL}/api/sync/upload-image`, {
-        method: 'POST',
-        headers: freshToken ? { Authorization: `Bearer ${freshToken}` } : {},
-        body: formData
-      });
+      let response;
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 12000);
+        try {
+          response = await fetch(`${API_BASE_URL}/api/sync/upload-image`, {
+            method: 'POST',
+            headers: freshToken && freshToken !== 'mock-offline-token' ? { Authorization: `Bearer ${freshToken}` } : {},
+            body: formData,
+            signal: ctrl.signal
+          });
+        } finally {
+          clearTimeout(timer);
+        }
+      } catch {
+        // Error de red o timeout -> fallback offline limpio
+        await guardarLocalmenteOffline();
+        return;
+      }
 
       const rawText = await response.text();
       let result = {};
@@ -191,6 +239,10 @@ export default function DualPhotoUploader({
       }
 
       if (!response.ok || !result.ok || !result.url) {
+        if (response.status >= 500 || response.status === 0) {
+          await guardarLocalmenteOffline();
+          return;
+        }
         const serverMessage =
           result.error ||
           result.message ||
@@ -235,10 +287,15 @@ export default function DualPhotoUploader({
       (typeof localStorage !== 'undefined' ? localStorage.getItem('token') : '') ||
       '';
     if (activeSrc) {
-      eliminarImagenEnR2Cliente(activeSrc, freshToken);
+      if (isOfflinePhotoUri(activeSrc)) {
+        await removeOfflinePhoto(activeSrc);
+      } else {
+        eliminarImagenEnR2Cliente(activeSrc, freshToken);
+      }
     }
 
     setUploadError(null);
+    setOfflineNotice(null);
     onRemove?.();
     onPhotoChange?.(null, null);
     onChange?.(null);
@@ -366,6 +423,12 @@ export default function DualPhotoUploader({
               </label>
             </div>
           )}
+        </div>
+      )}
+
+      {offlineNotice && (
+        <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-[11px] font-medium no-print">
+          {offlineNotice}
         </div>
       )}
 

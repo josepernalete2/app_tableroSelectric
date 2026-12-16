@@ -20,7 +20,8 @@ export default defineConfig(({ mode }) => {
         registerType: 'autoUpdate',
         injectRegister: null, // Registro controlado en main.jsx
         injectManifest: {
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,json,woff2}'],
+          maximumFileSizeToCacheInBytes: 8 * 1024 * 1024
         },
         manifestFilename: 'manifest.json',
         manifest: {
