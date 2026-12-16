@@ -1575,6 +1575,64 @@ export const getNextElementId = (tipoElemento, proyectoIdOrScope, stateParam) =>
   return `${(prefix || 'TAB').toUpperCase()}-${nextNum}`;
 };
 
+const FAST_COMPANIES_CACHE_KEY = 'selectric_companies_fast_cache';
+const DELETED_COMPANIES_CACHE_KEY = 'selectric_deleted_company_ids';
+const LEGACY_MOCK_COMPANY_IDS = new Set(['c-1', 'c-2', 'c-3']);
+
+const filterCleanCompanies = (list, deletedIds = []) => {
+  if (!Array.isArray(list)) return [];
+  const deletedSet = new Set(Array.isArray(deletedIds) ? deletedIds.map(String) : []);
+  return list.filter((c) => {
+    if (!c || !c.id) return false;
+    const idStr = String(c.id);
+    if (LEGACY_MOCK_COMPANY_IDS.has(idStr)) return false;
+    if (deletedSet.has(idStr)) return false;
+    if (c.deleted || c.deletedAt || c.eliminado) return false;
+    return true;
+  });
+};
+
+const saveFastCompaniesCache = (companies, deletedCompanyIds = null) => {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    let deletedIds = Array.isArray(deletedCompanyIds) ? deletedCompanyIds : null;
+    if (deletedIds) {
+      localStorage.setItem(DELETED_COMPANIES_CACHE_KEY, JSON.stringify(deletedIds));
+    } else {
+      try {
+        const rawDel = localStorage.getItem(DELETED_COMPANIES_CACHE_KEY);
+        deletedIds = rawDel ? JSON.parse(rawDel) : [];
+      } catch {
+        deletedIds = [];
+      }
+    }
+    const cleaned = filterCleanCompanies(companies, deletedIds).map((c) => stripAllImagePayloads(c));
+    localStorage.setItem(FAST_COMPANIES_CACHE_KEY, JSON.stringify(cleaned));
+  } catch (e) {
+    console.warn('[FAST CACHE] No se pudo actualizar selectric_companies_fast_cache:', e?.message || e);
+  }
+};
+
+const getInitialFastCompanies = () => {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(FAST_COMPANIES_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    let deletedIds = [];
+    try {
+      const rawDel = localStorage.getItem(DELETED_COMPANIES_CACHE_KEY);
+      deletedIds = rawDel ? JSON.parse(rawDel) : [];
+    } catch {
+      deletedIds = [];
+    }
+    return filterCleanCompanies(parsed, deletedIds);
+  } catch {
+    return [];
+  }
+};
+
 // Almacenamiento personalizado para localforage (soporta objetos Blob binarios)
 const localForageStorage = {
   getItem: async (name) => {
@@ -1582,6 +1640,15 @@ const localForageStorage = {
     return value;
   },
   setItem: async (name, value) => {
+    try {
+      const parsedVal = typeof value === 'string' ? JSON.parse(value) : value;
+      const stateObj = parsedVal?.state;
+      if (stateObj && Array.isArray(stateObj.companies)) {
+        saveFastCompaniesCache(stateObj.companies, stateObj.deletedCompanyIds);
+      }
+    } catch {
+      // Ignorar errores de parseo al espejar caché rápida
+    }
     await localforage.setItem(name, value);
   },
   removeItem: async (name) => {
@@ -1589,7 +1656,7 @@ const localForageStorage = {
   }
 };
 
-const initialCompanies = [];
+const initialCompanies = getInitialFastCompanies();
 
 const getInitialUser = () => {
   try {
@@ -2263,42 +2330,50 @@ export const useStore = create(
       limpiarConflictosCircuitos: () => set({ conflictosCircuitos: [] }),
 
       handleAuthError: (status, errorMsg = '') => {
-        const lowerMsg = typeof errorMsg === 'string' ? errorMsg.toLowerCase() : '';
-        const isTokenError =
-          lowerMsg.includes('expirado') ||
-          lowerMsg.includes('inválido') ||
-          lowerMsg.includes('token') ||
-          lowerMsg.includes('no autenticado');
+        // PROHIBIDO expulsar al usuario en Modo Offline o con sesión offline activa
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          console.warn('[AUTH GUARD] Ignorando handleAuthError en Modo Offline (navigator.onLine === false).');
+          return;
+        }
+        const currentToken = get().token || (typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null);
+        if (currentToken === 'mock-offline-token') {
+          console.warn('[AUTH GUARD] Ignorando handleAuthError con sesión offline (mock-offline-token).');
+          return;
+        }
+        // Solo actuar ante un HTTP 401 explícito del servidor con conexión real
+        if (status !== 401) {
+          return;
+        }
 
-        if (status === 401 || isTokenError) {
-          const pendingCount = Array.isArray(get().syncQueue) ? get().syncQueue.length : 0;
-          try {
-            if (typeof window !== 'undefined') {
-              localStorage.removeItem('token');
-              localStorage.removeItem('user');
-              localStorage.removeItem('usuario');
-              sessionStorage.clear();
-            }
-          } catch (e) { }
-
-          // Conservar intactos syncQueue, companies y offline_photos_store
-          set({ user: null, token: null });
-          if (pendingCount > 0) {
-            get().showToast?.(
-              `Sesión vencida: vuelve a iniciar sesión para subir tus ${pendingCount} cambio(s) pendiente(s).`,
-              'warning'
-            );
+        const pendingCount = Array.isArray(get().syncQueue) ? get().syncQueue.length : 0;
+        try {
+          if (typeof window !== 'undefined') {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            localStorage.removeItem('usuario');
+            localStorage.removeItem('offline_session_active');
+            sessionStorage.clear();
           }
+        } catch (e) { }
 
-          if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-            window.location.replace('/login');
-          }
+        // Conservar intactos syncQueue, companies y offline_photos_store
+        set({ user: null, token: null });
+        if (pendingCount > 0) {
+          get().showToast?.(
+            `Sesión vencida: vuelve a iniciar sesión para subir tus ${pendingCount} cambio(s) pendiente(s).`,
+            'warning'
+          );
+        }
+
+        if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+          window.location.replace('/login');
         }
       },
 
       fetchUsersList: async () => {
         const { user } = get();
         if (!user || user.role !== 'ADMIN') return;
+        if (typeof navigator !== 'undefined' && !navigator.onLine) return;
         try {
           const activeToken = get().token || (typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null);
           if (!activeToken || activeToken === 'mock-offline-token') return;
@@ -2320,6 +2395,7 @@ export const useStore = create(
       },
 
       fetchMessagesList: async (userId) => {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) return;
         try {
           const activeToken = get().token || (typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null);
           if (!activeToken || activeToken === 'mock-offline-token') return;
@@ -2443,6 +2519,7 @@ export const useStore = create(
                     puntosMedicionLocales: [],
                     ccmLocales: []
                   });
+                  saveFastCompaniesCache([], get().deletedCompanyIds);
                 }
                 return { success: true, count: 0 };
               }
@@ -2531,6 +2608,7 @@ export const useStore = create(
                 if (typeof localStorage !== 'undefined') {
                   localStorage.setItem('user', JSON.stringify(data.user));
                   localStorage.setItem('token', data.token);
+                  localStorage.removeItem('offline_session_active');
                 }
               } catch (e) { }
 
@@ -2550,7 +2628,7 @@ export const useStore = create(
                   window.dispatchEvent(new CustomEvent('selectric-trigger-sync'));
                 }, 400);
               } else {
-                get().pullInitialData();
+                await get().pullInitialData({ force: true });
               }
               return { success: true, user: data.user };
             }
@@ -2604,6 +2682,7 @@ export const useStore = create(
               if (typeof localStorage !== 'undefined') {
                 localStorage.setItem('user', JSON.stringify(offlineUser));
                 localStorage.setItem('token', 'mock-offline-token');
+                localStorage.setItem('offline_session_active', 'true');
               }
             } catch { }
             set({
@@ -2630,6 +2709,7 @@ export const useStore = create(
             localStorage.removeItem('token');
             localStorage.removeItem('user');
             localStorage.removeItem('usuario');
+            localStorage.removeItem('offline_session_active');
             sessionStorage.clear();
           }
         } catch (e) { }
@@ -3146,8 +3226,11 @@ export const useStore = create(
           const belongsToProject = (item) =>
             item && (removedProjectIds.has(item.proyectoId) || removedProjectIds.has(item.payload?.proyectoId) || removedProjectIds.has(item.id));
           const tombstones = Array.isArray(state.deletedCompanyIds) ? state.deletedCompanyIds : [];
+          const nextCompanies = (state.companies || []).filter((c) => c.id !== companyId);
+          const nextTombstones = tombstones.includes(companyId) ? tombstones : [...tombstones, companyId];
+          saveFastCompaniesCache(nextCompanies, nextTombstones);
           return {
-            companies: (state.companies || []).filter((c) => c.id !== companyId),
+            companies: nextCompanies,
             proyectosLocales: (state.proyectosLocales || []).filter((p) => !belongsToCompany(p)),
             elementosLocales: (state.elementosLocales || []).filter((e) => !belongsToCompany(e) && !belongsToProject(e)),
             subestacionesLocales: (state.subestacionesLocales || []).filter((s) => !belongsToCompany(s) && !belongsToProject(s)),
@@ -3156,7 +3239,7 @@ export const useStore = create(
             syncQueue: (Array.isArray(state.syncQueue) ? state.syncQueue : []).filter(
               (item) => !belongsToCompany(item) && !belongsToProject(item)
             ),
-            deletedCompanyIds: tombstones.includes(companyId) ? tombstones : [...tombstones, companyId]
+            deletedCompanyIds: nextTombstones
           };
         });
       },
@@ -3318,8 +3401,9 @@ export const useStore = create(
       importCompanies: (companiesList) => {
         if (!Array.isArray(companiesList) || companiesList.length === 0) return;
 
-        const deletedIds = new Set(Array.isArray(get().deletedCompanyIds) ? get().deletedCompanyIds : []);
-        companiesList = companiesList.filter((c) => c && !deletedIds.has(c.id));
+        const deletedIdsArr = Array.isArray(get().deletedCompanyIds) ? get().deletedCompanyIds : [];
+        const deletedIds = new Set(deletedIdsArr.map(String));
+        companiesList = filterCleanCompanies(companiesList, deletedIdsArr);
         if (companiesList.length === 0) return;
 
         const state = get();
@@ -3484,10 +3568,18 @@ export const useStore = create(
           });
         });
 
+        const pendingCompanyIdsInQueue = new Set();
+        syncQueue.forEach((q) => {
+          if (!q || q.operation === 'DELETE') return;
+          const cId = q.companyId || q.payload?.empresaId || q.payload?.companyId || ((q.tipo === 'EMPRESA' || q.tipo === 'COMPANY') ? (q.id || q.payload?.id) : null);
+          if (cId) pendingCompanyIdsInQueue.add(String(cId));
+        });
+
         currentCompanies.forEach((locComp) => {
           if (!locComp?.id) return;
           const compIdStr = String(locComp.id);
-          if (!incomingCompIds.has(compIdStr) && pendingUpsertIds.has(compIdStr) && !pendingDeleteIds.has(compIdStr)) {
+          if (LEGACY_MOCK_COMPANY_IDS.has(compIdStr) || deletedIds.has(compIdStr) || locComp.deleted || locComp.deletedAt) return;
+          if (!incomingCompIds.has(compIdStr) && (pendingUpsertIds.has(compIdStr) || pendingCompanyIdsInQueue.has(compIdStr)) && !pendingDeleteIds.has(compIdStr)) {
             mergedCompanies.push(locComp);
           }
         });
@@ -3514,6 +3606,7 @@ export const useStore = create(
           companies: mergedCompanies,
           ...(prunedQueue.length !== syncQueue.length ? { syncQueue: prunedQueue } : {})
         });
+        saveFastCompaniesCache(mergedCompanies, deletedIdsArr);
       },
 
       addProyecto: async (nombre, descripcion, companyId, extraData = {}) => {
@@ -6563,18 +6656,32 @@ export const useStore = create(
             };
           });
 
-          // Depurar posibles datos mock residuales ('c-1', 'c-2') de la caché local (IndexedDB)
-          const legacyMockCompanyIds = new Set(['c-1', 'c-2']);
+          // Depurar datos mock residuales ('c-1', 'c-2', 'c-3') y empresas eliminadas de la caché local (IndexedDB)
           const legacyMockProjectIds = new Set(['p-1']);
-          if (state.companies.some((c) => c && legacyMockCompanyIds.has(c.id))) {
-            state.companies = state.companies.filter((c) => c && !legacyMockCompanyIds.has(c.id));
+          const deletedIdSet = new Set(Array.isArray(state.deletedCompanyIds) ? state.deletedCompanyIds.map(String) : []);
+          const cleanedCompanies = filterCleanCompanies(state.companies, state.deletedCompanyIds);
+          if (cleanedCompanies.length !== state.companies.length) {
+            state.companies = cleanedCompanies;
             state.proyectosLocales = (state.proyectosLocales || []).filter(
-              (p) => p && !legacyMockCompanyIds.has(p.companyId) && !legacyMockCompanyIds.has(p.empresaId) && !legacyMockProjectIds.has(p.id)
+              (p) => p &&
+                !LEGACY_MOCK_COMPANY_IDS.has(String(p.companyId || '')) &&
+                !LEGACY_MOCK_COMPANY_IDS.has(String(p.empresaId || '')) &&
+                !deletedIdSet.has(String(p.companyId || '')) &&
+                !deletedIdSet.has(String(p.empresaId || '')) &&
+                !legacyMockProjectIds.has(String(p.id || ''))
             );
             state.elementosLocales = (state.elementosLocales || []).filter(
-              (e) => e && !legacyMockCompanyIds.has(e.companyId) && !legacyMockCompanyIds.has(e.empresaId) && !legacyMockProjectIds.has(e.proyectoId)
+              (e) => e &&
+                !LEGACY_MOCK_COMPANY_IDS.has(String(e.companyId || '')) &&
+                !LEGACY_MOCK_COMPANY_IDS.has(String(e.empresaId || '')) &&
+                !deletedIdSet.has(String(e.companyId || '')) &&
+                !deletedIdSet.has(String(e.empresaId || '')) &&
+                !legacyMockProjectIds.has(String(e.proyectoId || ''))
             );
           }
+
+          // Actualizar caché rápida síncrona en localStorage tras rehidratar IndexedDB
+          saveFastCompaniesCache(state.companies, state.deletedCompanyIds);
 
           // Sincronizar token y usuario con localStorage para evitar tokens antiguos rehidratados de IndexedDB tras logout
           const currentLocalToken = getInitialToken();
@@ -6585,7 +6692,7 @@ export const useStore = create(
           if (state.token && state.token !== 'mock-offline-token' && typeof navigator !== 'undefined' && navigator.onLine) {
             // Prioridad Local-First: Solo descargar datos del servidor tras rehidratar si NO hay mutaciones pendientes locales en la cola
             if (state.syncQueue.length === 0) {
-              Promise.resolve(state.pullInitialData?.()).catch(() => { });
+              Promise.resolve(state.pullInitialData?.({ force: true })).catch(() => { });
             }
             if (state.user && state.user.role === 'ADMIN') {
               Promise.resolve(state.fetchUsersList?.()).catch(() => { });

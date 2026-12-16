@@ -1,6 +1,6 @@
 // Service Worker para TableroSelectric PWA (Offline-First Campo)
-// Versión: celectrik-v5 - Precache total __WB_MANIFEST + Cache-First assets + Network-First 2.5s SPA
-const CACHE_NAME = 'celectrik-v5';
+// Versión: celectrik-v6 - Precache total __WB_MANIFEST + Cache-First assets + Network-First 2.5s SPA + Auto-refresh
+const CACHE_NAME = 'celectrik-v6';
 
 // Inyección de manifiesto de precache de Workbox (VitePWA injectManifest)
 const wbManifest = self.__WB_MANIFEST || [];
@@ -81,12 +81,22 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// 2. Activación: limpiar cachés antiguas y tomar control inmediato
+// 2. Activación: limpiar cachés antiguas, tomar control inmediato y notificar a pestañas abiertas
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
+      .then(async () => {
+        const allClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        allClients.forEach((client) => {
+          try {
+            client.postMessage({ type: 'SW_UPDATED', version: CACHE_NAME });
+          } catch {
+            // Ignorar si la pestaña no acepta mensajes
+          }
+        });
+      })
   );
 });
 

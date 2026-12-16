@@ -20,7 +20,7 @@ import { validarRifVenezolano, validarTelefono } from '../utils/syncService';
 
 
 export const DashboardView = () => {
-  const { user, companies, addCompany, deleteCompany, cargarDatosServidor, showToast } = useStore();
+  const { user, companies, hasHydrated, isPullingInitialData, addCompany, deleteCompany, cargarDatosServidor, showToast } = useStore();
   const { confirm } = useConfirm();
 
   useEffect(() => {
@@ -227,6 +227,16 @@ export const DashboardView = () => {
 
         {/* Empresas Folder Grid */}
         {(() => {
+          if ((!hasHydrated || isPullingInitialData) && companies.length === 0) {
+            return (
+              <div className="p-12 border border-slate-800 bg-slate-950/60 rounded-2xl text-center space-y-3">
+                <Loader2 className="w-8 h-8 text-amber-500 animate-spin mx-auto" />
+                <h3 className="text-sm font-bold text-slate-300">Cargando empresas y proyectos...</h3>
+                <p className="text-xs text-slate-500 max-w-sm mx-auto">Sincronizando caché local del dispositivo.</p>
+              </div>
+            );
+          }
+
           const filteredCompanies = companies.filter((c) => {
             if (user?.role === 'CLIENT') {
               return c.id === user.companyId;

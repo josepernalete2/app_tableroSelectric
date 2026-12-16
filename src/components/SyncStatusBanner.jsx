@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import useStore from '../store/useStore';
 import { useSync, tieneImagenAdjunta } from '../utils/useSync';
 import { useConfirm } from '../context/ConfirmContext';
@@ -15,20 +16,24 @@ import {
   FileText,
   X,
   Play,
-  DownloadCloud
+  DownloadCloud,
+  LogIn
 } from 'lucide-react';
 
 export default function SyncStatusBanner() {
+  const navigate = useNavigate();
   const { confirm: customConfirm } = useConfirm();
   const rawQueue = useStore((state) => state.syncQueue);
   const syncQueue = Array.isArray(rawQueue) ? rawQueue : [];
   const pendingCount = syncQueue.length;
+  const token = useStore((state) => state.token);
   const isStoreSyncing = useStore((state) => state.isSyncing || false);
   const showToast = useStore((state) => state.showToast);
 
   // Hook de sincronización enriquecido
   const {
     isOnline,
+    isServerReachable,
     isSyncing: isHookSyncing,
     triggerSync,
     refreshFromServer,
@@ -37,6 +42,9 @@ export default function SyncStatusBanner() {
     removeSingleItem,
     clearQueue
   } = useSync();
+
+  const isEffectivelyOnline = isOnline && isServerReachable;
+  const isOfflineSession = token === 'mock-offline-token';
 
   const [isRefreshingServer, setIsRefreshingServer] = useState(false);
   const [isPreparingOffline, setIsPreparingOffline] = useState(false);
@@ -224,14 +232,17 @@ export default function SyncStatusBanner() {
     }
   };
 
-  // 1. MODO OFFLINE (Sin conexión a internet)
-  if (!isOnline) {
+  // 1. MODO OFFLINE (Sin conexión a internet o Wi-Fi sin acceso real al servidor)
+  if (!isEffectivelyOnline) {
+    const offlineMessage = isOnline && !isServerReachable
+      ? 'Modo Offline (Sin acceso al servidor): Los datos se guardan localmente en el dispositivo.'
+      : 'Modo Offline: Los datos de inspección se guardarán de forma local en la tableta.';
     return (
       <div className="bg-amber-500/10 border-b border-amber-500/20 text-amber-500 px-4 py-2 flex items-center justify-between w-full text-xs font-bold shadow-sm animate-pulse no-print">
         <div className="w-32 hidden sm:block" />
         <div className="flex items-center justify-center gap-2 flex-1 text-center min-w-0">
           <WifiOff className="w-4 h-4 text-amber-500 shrink-0" />
-          <span className="truncate">Modo Offline: Los datos de inspección se guardarán de forma local en la tableta.</span>
+          <span className="truncate">{offlineMessage}</span>
         </div>
         <div className="w-32 flex justify-end shrink-0 gap-1.5 items-center">
           {pendingCount > 0 && (
@@ -243,6 +254,32 @@ export default function SyncStatusBanner() {
               {isDetailsOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
             </button>
           )}
+        </div>
+      </div>
+    );
+  }
+
+  // 1.5. SESIÓN OFFLINE ACTIVA CON CONEXIÓN REAL RESTAURADA -> Invitar a reconectar sin perder datos locales
+  if (isOfflineSession) {
+    return (
+      <div className="bg-sky-500/15 border-b border-sky-500/30 text-sky-300 px-4 py-2 flex items-center justify-between w-full text-xs font-bold shadow-sm no-print">
+        <div className="w-24 hidden sm:block" />
+        <div className="flex items-center justify-center gap-2 flex-1 text-center min-w-0">
+          <Wifi className="w-4 h-4 text-sky-400 shrink-0" />
+          <span className="truncate">
+            Conexión restaurada ({pendingCount > 0 ? `${pendingCount} cambio(s) guardado(s) localmente` : 'sesión offline activa'}).
+          </span>
+        </div>
+        <div className="w-auto flex justify-end shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigate('/login')}
+            className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 px-3 py-1 rounded text-[10px] font-extrabold transition-all cursor-pointer shadow-sm shrink-0"
+            title="Iniciar sesión online para sincronizar conservando intactos todos tus datos y fotos locales"
+          >
+            <LogIn className="w-3 h-3" />
+            <span>Reconectar sesión para sincronizar</span>
+          </button>
         </div>
       </div>
     );

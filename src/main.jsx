@@ -18,6 +18,16 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
       }).catch(() => {});
     }
   } else if (import.meta.env.PROD) {
+    let refreshing = false;
+    const hadController = Boolean(navigator.serviceWorker.controller);
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || refreshing) return;
+      refreshing = true;
+      console.log('🔄 [PWA] Nuevo Service Worker tomó control. Recargando aplicación para aplicar la versión más reciente...');
+      window.location.reload();
+    });
+
     const registerServiceWorker = () => {
       navigator.serviceWorker.register('/sw.js', { scope: '/' }).then((reg) => {
         console.log('✅ [PWA] Service Worker registrado exitosamente con ámbito:', reg.scope);

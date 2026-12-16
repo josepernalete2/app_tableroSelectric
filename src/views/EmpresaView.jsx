@@ -32,6 +32,8 @@ export const EmpresaView = () => {
   const { 
     user,
     companies, 
+    hasHydrated,
+    isPullingInitialData,
     addProyecto, 
     deleteProyecto,
     updateEmpresa,
@@ -227,6 +229,14 @@ export const EmpresaView = () => {
 
 
   if (!company) {
+    if (!hasHydrated || (companies.length === 0 && isPullingInitialData)) {
+      return (
+        <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col items-center justify-center p-6 text-center space-y-3 font-sans">
+          <Loader2 className="w-8 h-8 text-amber-500 animate-spin" />
+          <p className="text-sm font-semibold text-slate-300">Cargando empresa y proyectos...</p>
+        </div>
+      );
+    }
     return (
       <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col items-center justify-center p-6 text-center space-y-4 font-sans">
         <AlertTriangle className="w-12 h-12 text-amber-500 animate-pulse" />

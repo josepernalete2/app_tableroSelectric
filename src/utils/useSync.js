@@ -53,10 +53,44 @@ export function useSync() {
   const showToast = useStore((state) => state.showToast);
 
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [isServerReachable, setIsServerReachable] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [isSyncing, setIsSyncing] = useState(false);
 
   // Semáforo de bloqueo para impedir concurrencia destructiva
   const isSyncingRef = useRef(false);
+  const isServerReachableRef = useRef(isServerReachable);
+  const healthCheckInFlightRef = useRef(false);
+
+  const setServerReachableSafe = useCallback((reachable) => {
+    const val = Boolean(reachable);
+    isServerReachableRef.current = val;
+    setIsServerReachable((prev) => (prev === val ? prev : val));
+  }, []);
+
+  // Verificación real de alcance al servidor central (evita falsos positivos de Wi-Fi sin internet)
+  const checkServerReachability = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setServerReachableSafe(false);
+      return false;
+    }
+    if (healthCheckInFlightRef.current) return isServerReachableRef.current;
+    healthCheckInFlightRef.current = true;
+    try {
+      const res = await fetchWithTimeout(
+        `${API_BASE_URL}/api/health`,
+        { method: 'GET', cache: 'no-store' },
+        3000
+      );
+      const ok = Boolean(res && res.ok);
+      setServerReachableSafe(ok);
+      return ok;
+    } catch {
+      setServerReachableSafe(false);
+      return false;
+    } finally {
+      healthCheckInFlightRef.current = false;
+    }
+  }, [setServerReachableSafe]);
 
   const getFreshToken = useCallback(() => {
     return useStore.getState().token || (typeof localStorage !== 'undefined' ? localStorage.getItem('token') : '') || '';
@@ -71,39 +105,55 @@ export function useSync() {
     };
   }, [getFreshToken]);
 
-  // Manejo de eventos de conectividad de red
+  // Manejo de eventos de conectividad de red + verificación real contra /api/health
   useEffect(() => {
-    const handleOnline = () => {
+    checkServerReachability();
+
+    const handleOnline = async () => {
       setIsOnline(true);
+      const reachable = await checkServerReachability();
+      if (!reachable) return;
       const state = useStore.getState();
       const currentQueue = Array.isArray(state.syncQueue) ? state.syncQueue : [];
-      if (currentQueue.length > 0) {
-        procesarColaSincronizacion(false);
-      } else if (state.token && state.token !== 'mock-offline-token') {
-        state.pullInitialData?.();
+      if (state.token && state.token !== 'mock-offline-token') {
+        if (currentQueue.length > 0) {
+          procesarColaSincronizacion(false);
+        } else {
+          state.pullInitialData?.();
+        }
       }
     };
     const handleOffline = () => {
       setIsOnline(false);
+      setServerReachableSafe(false);
       useStore.getState().setSyncProgress?.(null);
     };
 
-    const handleTriggerSyncEvent = () => {
+    const handleTriggerSyncEvent = async () => {
       if (typeof navigator !== 'undefined' && navigator.onLine) {
-        procesarColaSincronizacion(false);
+        const reachable = await checkServerReachability();
+        if (reachable) {
+          procesarColaSincronizacion(false);
+        }
       }
     };
+
+    const healthInterval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      checkServerReachability();
+    }, 20000);
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     window.addEventListener('selectric-trigger-sync', handleTriggerSyncEvent);
 
     return () => {
+      clearInterval(healthInterval);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('selectric-trigger-sync', handleTriggerSyncEvent);
     };
-  }, []);
+  }, [checkServerReachability, setServerReachableSafe]);
 
   // Auto-sincronización silenciosa entre dispositivos:
   // 1) Al volver a enfocar la pestaña / desbloquear la tablet (cooldown mínimo de 10s)
@@ -118,10 +168,13 @@ export function useSync() {
       return (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') && !el.readOnly && !el.disabled;
     };
 
-    const runSilentSync = (minCooldownMs = 10000) => {
+    const runSilentSync = async (minCooldownMs = 10000) => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       if (isSyncingRef.current || isActivelyTyping()) return;
+
+      const reachable = await checkServerReachability();
+      if (!reachable) return;
 
       const state = useStore.getState();
       if (!state.token || state.token === 'mock-offline-token') return;
@@ -191,7 +244,9 @@ export function useSync() {
       return;
     }
 
-    if (isOnline && safeSyncQueue.length > 0 && !isSyncingRef.current) {
+    if (isOnline && isServerReachable && safeSyncQueue.length > 0 && !isSyncingRef.current) {
+      const activeToken = getFreshToken();
+      if (!activeToken || activeToken === 'mock-offline-token') return;
       if (retryCountRef.current >= 5) {
         console.warn('[SYNC CLIENT] ⏸️ Reintentos automáticos en pausa tras 5 intentos. Presione "Sincronizar Ahora" para forzar.');
         return;
@@ -206,7 +261,7 @@ export function useSync() {
           syncTimeoutRef.current = setTimeout(() => {
             syncTimeoutRef.current = null;
             const q = Array.isArray(useStore.getState().syncQueue) ? useStore.getState().syncQueue : [];
-            if (!isSyncingRef.current && q.length > 0) {
+            if (!isSyncingRef.current && isServerReachableRef.current && q.length > 0) {
               lastSyncAttemptRef.current = Date.now();
               procesarColaSincronizacion(false);
             }
@@ -218,7 +273,7 @@ export function useSync() {
       lastSyncAttemptRef.current = now;
       procesarColaSincronizacion(false);
     }
-  }, [isOnline, safeSyncQueue.length]);
+  }, [isOnline, isServerReachable, safeSyncQueue.length, getFreshToken]);
 
   /**
    * Envía un micro-lote de mutaciones (máximo 3 elementos) a /api/sync/batch con timeout robusto de 25s.
@@ -238,6 +293,7 @@ export function useSync() {
       }, timeoutMs);
 
       console.log(`[SYNC CLIENT] 📥 Respuesta del backend: HTTP ${response.status} ${response.statusText}`);
+      setServerReachableSafe(true);
 
       if (response.status === 401 || response.status === 403) {
         console.warn(`[SYNC CLIENT] 🔒 Error de autenticación HTTP ${response.status}.`);
@@ -261,6 +317,7 @@ export function useSync() {
       return { success: true, data: parsed.data || {} };
     } catch (err) {
       console.error('[SYNC CLIENT] 🔌 Error de red/timeout en sincronizarLote:', err);
+      setServerReachableSafe(false);
       return { success: false, status: 'NETWORK_ERROR', error: err.message || 'Error de conexión' };
     }
   };
@@ -901,6 +958,8 @@ export function useSync() {
 
   return {
     isOnline,
+    isServerReachable,
+    checkServerReachability,
     isSyncing: isSyncing || isStoreSyncing,
     pendingCount: safeSyncQueue.length,
     syncProgress,
